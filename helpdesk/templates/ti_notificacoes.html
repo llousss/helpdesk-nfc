@@ -1,0 +1,75 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Notificações{% endblock %}
+{% block conteudo %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0 me-auto"><i class="bi bi-bell"></i> Notificações</h1>
+  {% if lista|selectattr('lido_em', 'none')|list %}
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-secondary btn-sm" name="acao" value="lidas"><i class="bi bi-check2-all"></i> Marcar tudo como lido</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      {% if lista %}
+      <div class="list-group list-group-flush">
+        {% for n in lista %}
+        <a class="notif-item {{ 'nao-lido' if not n.lido_em }}" href="{{ url_for('ti.notificacao_abrir', interna_id=n.id) }}">
+          <i class="bi {{ {'novo': 'bi-plus-circle', 'mensagem': 'bi-chat-dots', 'mais_um': 'bi-people', 'sla': 'bi-alarm'}.get(n.evento, 'bi-bell') }} fs-5 mt-1" aria-hidden="true"></i>
+          <span class="flex-grow-1 min-w-0">
+            <b class="d-block text-truncate">{{ n.titulo }}</b>
+            {% if n.texto %}<span class="d-block small text-break">{{ n.texto }}</span>{% endif %}
+            <small>{{ n.atualizado_em|quando }}{% if n.vezes > 1 %} · {{ n.vezes }} novidades{% endif %}{% if not n.lido_em %} · <span class="text-primary-emphasis fw-semibold">não lida</span>{% endif %}</small>
+          </span>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="card-body text-center text-body-secondary py-5">
+        <i class="bi bi-bell-slash fs-2 d-block mb-2" aria-hidden="true"></i>
+        Nada por aqui. Chamado novo, resposta do colaborador e prazo estourando aparecem neste sino.<br>
+        Escolha ao lado o que quer receber.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5" id="preferencias">
+    <form class="card shadow-sm" method="post">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="card-body">
+        <h2 class="h6">O que você quer receber</h2>
+        <p class="small text-body-secondary">A caixa do TI continua recebendo os e-mails de sempre. Aqui é só o seu: o sino e, se quiser, uma cópia no e-mail da sua conta{% if not tem_email %} (sua conta ainda não tem e-mail: peça a um administrador){% endif %}.</p>
+        <table class="table table-sm align-middle mb-3">
+          <thead><tr><th scope="col">Aviso</th>{% for c in CANAIS %}<th scope="col" class="text-center">{{ NOMES_CANAL[c] }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for chave, (rotulo, ajuda, _) in EVENTOS.items() %}
+            <tr>
+              <th scope="row" class="fw-normal"><b>{{ rotulo }}</b><br><small class="text-body-secondary">{{ ajuda }}</small></th>
+              {% for c in CANAIS %}
+              <td class="text-center"><input class="form-check-input" type="checkbox" name="ev_{{ chave }}_{{ c }}" value="1" aria-label="{{ rotulo }} por {{ NOMES_CANAL[c] }}" {{ 'checked' if c in p.eventos[chave] }} {{ 'disabled' if c == 'email' and not tem_email }}></td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" role="switch" id="resumo" name="resumo_diario" value="1" {{ 'checked' if p.resumo_diario }} {{ 'disabled' if not tem_email }}>
+          <label class="form-check-label" for="resumo"><b>Resumo diário por e-mail</b> às {{ resumo_hora }}: abertos, fora do prazo e avaliações ruins.</label>
+        </div>
+        <div class="form-check form-switch mb-1">
+          <input class="form-check-input" type="checkbox" role="switch" id="silencio" name="silencio_ligado" value="1" {{ 'checked' if p.silencio }}>
+          <label class="form-check-label" for="silencio"><b>Horário de silêncio</b> para os e-mails (o sino continua). Prazo estourado e chamado crítico chegam sempre.</label>
+        </div>
+        <div class="d-flex align-items-center gap-2 mb-3 ms-4">
+          <label class="small" for="silencio-de">das</label><input class="form-control form-control-sm" style="max-width:110px" type="time" id="silencio-de" name="silencio_de" value="{{ p.silencio[0] if p.silencio else '22:00' }}">
+          <label class="small" for="silencio-ate">às</label><input class="form-control form-control-sm" style="max-width:110px" type="time" id="silencio-ate" name="silencio_ate" value="{{ p.silencio[1] if p.silencio else '07:00' }}">
+        </div>
+        <button class="btn btn-primary" name="acao" value="prefs"><i class="bi bi-check2"></i> Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

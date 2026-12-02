@@ -1,0 +1,59 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}Entrar{% endblock %}
+{% block avisos %}{% endblock %}
+{% block conteudo %}
+<div class="pt-entrar">
+  <h1 class="pt-h1 text-center">{{ 'Digite o código' if passo == 'codigo' else 'Entrar no Suporte TI' }}</h1>
+  <p class="pt-sub text-center">{% if passo == 'codigo' %}Mandamos 6 números para <b class="text-break">{{ email }}</b>. Vale por 10 minutos.{% else %}Sem senha: você recebe um código no e-mail da empresa.{% endif %}</p>
+  <div class="pt-card">
+    {% if modo_teste %}<div class="pt-teste"><i class="bi bi-cone-striped"></i> Ambiente de teste: o e-mail não é enviado; o código aparece no log do servidor.</div>{% endif %}
+    {% if erro %}<div class="pt-erros" role="alert"><i class="bi bi-exclamation-triangle-fill"></i><span>{{ erro }}</span></div>{% endif %}
+    {% if info %}<div class="pt-flash ok" role="status"><i class="bi bi-info-circle"></i><span>{{ info }} Use o código que já chegou.</span></div>{% endif %}
+
+    {% if passo == 'codigo' %}
+    {% if not esgotado %}
+    <form method="post" action="{{ url_for('colaborador.entrar_codigo') }}" data-codigo>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="email" value="{{ email }}">
+      <input type="hidden" name="proximo" value="{{ proximo }}">
+      <label class="pt-campo"><span>Código de 6 números</span>
+        <input class="pt-codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus aria-describedby="dica-codigo"></label>
+      <p class="pt-dica" id="dica-codigo">Não chegou? Olhe a caixa de spam ou peça outro abaixo (1 por minuto).</p>
+      <button class="pt-btn pt-btn-primario pt-btn-grande" type="submit"><i class="bi bi-box-arrow-in-right"></i> Entrar</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('colaborador.entrar') }}" class="d-flex justify-content-between flex-wrap gap-2 mt-2">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="email" value="{{ email }}">
+      <input type="hidden" name="proximo" value="{{ proximo }}">
+      <button class="{{ 'pt-btn pt-btn-primario pt-btn-grande' if esgotado else 'pt-link' }}" type="submit"><i class="bi bi-arrow-repeat"></i> Pedir outro código</button>
+      <a class="pt-link" href="{{ url_for('colaborador.entrar', proximo=proximo) }}">Usar outro e-mail</a>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('colaborador.entrar') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="proximo" value="{{ proximo }}">
+      {% if externo %}
+      <input type="hidden" name="externo" value="1">
+      <label class="pt-campo"><span>Seu e-mail</span>
+        <input id="email" name="email" type="email" value="{{ valor }}" placeholder="nome@exemplo.com" autocomplete="email" autocapitalize="off" spellcheck="false" inputmode="email" required autofocus></label>
+      <p class="pt-dica">Use o mesmo e-mail que você coloca ao abrir chamado. <a href="{{ url_for('colaborador.entrar', proximo=proximo) }}">Tenho e-mail @{{ dominio }}</a></p>
+      {% else %}
+      <label class="pt-campo" for="email"><span>Seu e-mail da empresa</span></label>
+      <div class="pt-email-junto mb-2">
+        <input id="email" name="email" value="{{ valor }}" placeholder="nome.sobrenome" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus>
+        {% if dominio %}<span aria-hidden="true">@{{ dominio }}</span>{% endif %}
+      </div>
+      <p class="pt-dica mt-1">Digite só <b>nome.sobrenome</b>, como no seu e-mail.</p>
+      {% endif %}
+      <button class="pt-btn pt-btn-primario pt-btn-grande" type="submit"><i class="bi bi-envelope-arrow-up"></i> Receber código</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if passo != 'codigo' and not externo and pode_externo %}
+  <p class="text-center small text-body-secondary mt-3"><a href="{{ url_for('colaborador.entrar', externo=1, proximo=proximo) }}">Não tenho e-mail @{{ dominio }}</a></p>
+  {% elif not pode_externo %}
+  <p class="text-center small text-body-secondary mt-3">Sem e-mail da empresa? Você ainda pode <a href="{{ url_for('publico.abrir_chamado') }}">abrir um chamado</a> sem entrar.</p>
+  {% endif %}
+</div>
+{% endblock %}

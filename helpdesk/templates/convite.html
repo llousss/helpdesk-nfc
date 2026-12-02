@@ -1,0 +1,21 @@
+{% extends 'base_cartao.html' %}
+{% block titulo %}Convite{% endblock %}
+{% block conteudo %}
+<h1 class="h4 text-center mb-1">Bem-vindo(a), {{ u.nome.split()[0] }}!</h1>
+<p class="text-body-secondary small text-center mb-3">Usuário: <span class="font-monospace">{{ u.login }}</span> · {{ NOMES_PERFIL[u.perfil] }}</p>
+{% if erro %}<div class="alert alert-danger small py-2" role="alert">{{ erro }}</div>{% endif %}
+<form method="post" autocomplete="off">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="text" name="username" value="{{ u.login }}" autocomplete="username" hidden>
+  <div class="mb-3">
+    <label class="form-label fw-semibold" for="senha">Crie sua senha</label>
+    <input id="senha" class="form-control" type="password" name="senha" required minlength="{{ senha_min }}" autocomplete="new-password" aria-describedby="senha-dica">
+    <div id="senha-dica" class="form-text">Pelo menos {{ senha_min }} caracteres. Uma frase de três ou quatro palavras é fácil de lembrar e difícil de adivinhar (ex.: <i>cafe forte no armazem</i>). Senhas comuns ou com o nome da empresa são recusadas.</div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label fw-semibold" for="senha2">Repita a senha</label>
+    <input id="senha2" class="form-control" type="password" name="senha2" required minlength="{{ senha_min }}" autocomplete="new-password">
+  </div>
+  <button class="btn btn-primary w-100" type="submit">Definir senha e entrar</button>
+</form>
+{% endblock %}

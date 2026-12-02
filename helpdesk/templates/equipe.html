@@ -1,0 +1,255 @@
+{% extends 'base_ti.html' %}
+{% from '_macros.html' import kpi with context %}
+{% block titulo %}Equipe{% endblock %}
+{% block conteudo %}
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Equipe do TI</h1>
+    <p class="text-body-secondary mb-0">Cada pessoa entra com o próprio usuário e, no caso de administrador, com o app autenticador. Desativar, trocar a senha ou o perfil tira a pessoa da área do TI na hora.</p>
+  </div>
+  {% if tem_grupos %}<a class="btn btn-outline-secondary" href="{{ url_for('admin.grupos') }}"><i class="bi bi-diagram-3"></i> Grupos e filas</a>{% endif %}
+</div>
+
+{% set ativos = usuarios|selectattr('ativo')|list %}
+{% set admins = ativos|selectattr('admin')|list %}
+{% set admins_sem_app = admins|rejectattr('login', 'in', com_app)|list %}
+{% set convites = usuarios|selectattr('convite_ate')|list %}
+<div class="kpis">
+  {{ kpi('Usuários ativos', ativos|length, ('mais ' ~ (usuarios|length - ativos|length) ~ ' desativado(s)') if usuarios|length > ativos|length else 'com acesso à área do TI', icone='people') }}
+  {{ kpi('Administradores', admins|length, ('%d sem app autenticador'|format(admins_sem_app|length)) if admins_sem_app else 'todos com app autenticador', icone='shield-lock') }}
+  {{ kpi('Convites pendentes', convites|length, 'aguardando a pessoa definir a senha' if convites else 'nenhum', icone='envelope') }}
+  {{ kpi('Sessões abertas', contagem_sessoes.values()|sum, 'aparelhos logados agora', icone='laptop') }}
+</div>
+
+{% if convite %}
+<div class="card shadow-sm mb-3 border-primary convite-criado" role="status">
+  <div class="card-body">
+    <h2 class="h6 mb-2"><i class="bi bi-envelope-check"></i> Convite de <span class="font-monospace">{{ convite.login }}</span></h2>
+    {% if convite.enviado %}
+    <p class="mb-2 small">Enviado para <b>{{ convite.email }}</b>. Vale por {{ convite_horas }} horas e só uma vez.</p>
+    {% else %}
+    <p class="mb-2 small">O e-mail não sai daqui (envio desligado ou domínio fora da lista). <b>Passe este link para a pessoa</b> por um canal seguro — vale por {{ convite_horas }} horas e só uma vez:</p>
+    {% endif %}
+    <div class="input-group input-group-sm">
+      <input class="form-control font-monospace" value="{{ convite.link }}" readonly aria-label="Link do convite" id="link-convite">
+      <button class="btn btn-outline-secondary" type="button" data-copiar="{{ convite.link }}"><i class="bi bi-clipboard"></i> Copiar</button>
+    </div>
+    <div class="form-text">Este link não aparece de novo. Se perder, use “Reenviar convite”.</div>
+  </div>
+</div>
+{% endif %}
+
+<details class="card shadow-sm mb-3 cadastro-equipe" {{ 'open' if abrir_cadastro or usuarios|length < 2 }}>
+  <summary class="card-body d-flex align-items-center gap-2 fw-semibold"><i class="bi bi-person-plus"></i> Adicionar pessoa</summary>
+  <div class="card-body border-top">
+    <form method="post" autocomplete="off">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-semibold" for="e-nome">Nome</label>
+          <input id="e-nome" class="form-control" name="nome" required maxlength="60" value="{{ valores.nome or '' }}" placeholder="Ex.: Ana Souza">
+        </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-semibold" for="e-login">Login</label>
+          <input id="e-login" class="form-control font-monospace" name="login" required maxlength="30" autocapitalize="off" value="{{ valores.login or '' }}" placeholder="ana.souza" pattern="[A-Za-z][A-Za-z0-9._\-]{1,29}" aria-describedby="e-login-dica">
+          <div id="e-login-dica" class="form-text">Minúsculas, sem espaço (ex.: ana.souza).</div>
+        </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-semibold" for="e-perfil">Perfil</label>
+          <select id="e-perfil" class="form-select" name="perfil">
+            <option value="tecnico" {{ 'selected' if valores.perfil != 'admin' }}>Técnico — atende chamados e cuida do inventário</option>
+            <option value="admin" {{ 'selected' if valores.perfil == 'admin' }}>Administrador — também equipe, configurações e auditoria</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-8">
+          <label class="form-label fw-semibold" for="e-email">E-mail</label>
+          <input id="e-email" class="form-control" type="email" name="email" maxlength="200" value="{{ valores.email or '' }}" placeholder="ana.souza@empresa.exemplo" aria-describedby="e-email-dica">
+          <div id="e-email-dica" class="form-text">O convite vai para ele. Também recebe o aviso de login novo (administrador).</div>
+        </div>
+        <div class="col-12 col-md-4 d-flex align-items-end">
+          <button class="btn btn-primary w-100" type="submit" name="acao" value="convidar"><i class="bi bi-envelope"></i> Enviar convite</button>
+        </div>
+      </div>
+      <details class="mt-3 small" {{ 'open' if valores.modo == 'criar' }}>
+        <summary>Sem e-mail? Definir a senha agora</summary>
+        <div class="row g-3 mt-1">
+          <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="e-senha">Senha inicial</label>
+            <input id="e-senha" class="form-control" type="password" name="senha" minlength="{{ senha_min }}" autocomplete="new-password" aria-describedby="e-senha-dica">
+            <div id="e-senha-dica" class="form-text">Mínimo {{ senha_min }} caracteres; senhas comuns ou com o nome da empresa são recusadas. A pessoa troca depois em <i>Minha conta</i>.</div>
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label fw-semibold" for="e-senha2">Repita a senha</label>
+            <input id="e-senha2" class="form-control" type="password" name="senha2" minlength="{{ senha_min }}" autocomplete="new-password">
+          </div>
+          <div class="col-12 col-md-4 d-flex align-items-end">
+            <button class="btn btn-outline-primary w-100" type="submit" name="acao" value="criar"><i class="bi bi-person-plus"></i> Cadastrar com senha</button>
+          </div>
+        </div>
+      </details>
+    </form>
+  </div>
+</details>
+
+<div class="card shadow-sm tabela-cartao">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0 tabela-equipe">
+      <thead class="cab-tabela"><tr><th>Pessoa</th><th>Perfil</th><th>Segurança</th><th>Último acesso</th><th class="text-end">Ações</th></tr></thead>
+      <tbody>
+      {% for u in usuarios %}
+      {% set tem_app = u.login in com_app %}
+      {% set n_sessoes = contagem_sessoes.get(u.login, 0) %}
+      <tr class="{{ 'inativo' if not u.ativo }}">
+        <td data-rot="Pessoa">
+          <b>{{ u.nome }}</b>{% if u.login == eu.login %} <span class="selo st-neutro">você</span>{% endif %}
+          <div class="small text-body-secondary"><span class="font-monospace">{{ u.login }}</span>{% if u.email %} · {{ u.email }}{% endif %}</div>
+          {% if not u.ativo %}<span class="selo st-alerta">desativado</span>{% endif %}
+          {% if u.convite_ate %}<span class="selo st-aviso" title="Até {{ u.convite_ate|data_hora }}">convite pendente</span>{% endif %}
+          {% if abertos.get(u.login) %}<div class="small text-body-secondary">{{ abertos[u.login] }} chamado(s) aberto(s) com ele</div>{% endif %}
+        </td>
+        <td data-rot="Perfil">{{ NOMES_PERFIL[u.perfil] }}</td>
+        <td data-rot="Segurança" class="small">
+          {% if tem_app %}<span class="selo st-ok"><i class="bi bi-phone"></i> app autenticador</span>
+          {% elif u.admin %}<span class="selo st-alerta" title="Cadastra no próximo login (obrigatório)"><i class="bi bi-exclamation-triangle"></i> sem app</span>
+          {% else %}<span class="text-body-secondary">só senha</span>{% endif %}
+          {% if u.login in bloqueados %}<div><span class="selo st-alerta"><i class="bi bi-lock"></i> login bloqueado</span></div>{% endif %}
+        </td>
+        <td data-rot="Último acesso" class="small">
+          {{ u.ultimo_login|quando or 'nunca entrou' }}
+          {% if n_sessoes %}<div class="text-body-secondary">{{ n_sessoes }} sessão(ões) aberta(s)</div>{% endif %}
+        </td>
+        <td class="text-end">
+          <div class="acoes-equipe">
+            {% if u.convite_ate and u.ativo %}
+            <form method="post">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input type="hidden" name="acao" value="reenviar">
+              <input type="hidden" name="login" value="{{ u.login }}">
+              <button class="btn btn-sm btn-outline-primary"><i class="bi bi-envelope-arrow-up"></i> Reenviar convite</button>
+            </form>
+            {% endif %}
+            <details class="acao-pop">
+              <summary class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i> Dados</summary>
+              <form method="post" class="acao-pop-corpo text-start">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="acao" value="dados">
+                <input type="hidden" name="login" value="{{ u.login }}">
+                <label class="form-label small fw-semibold mb-1" for="nome-{{ loop.index }}">Nome (aparece nos chamados)</label>
+                <input id="nome-{{ loop.index }}" class="form-control form-control-sm mb-2" name="nome" required maxlength="60" value="{{ u.nome }}">
+                <label class="form-label small fw-semibold mb-1" for="email-{{ loop.index }}">E-mail</label>
+                <input id="email-{{ loop.index }}" class="form-control form-control-sm mb-2" type="email" name="email" maxlength="200" value="{{ u.email or '' }}">
+                <button class="btn btn-sm btn-primary w-100">Salvar</button>
+              </form>
+            </details>
+            {% if n_sessoes %}
+            <details class="acao-pop">
+              <summary class="btn btn-sm btn-outline-secondary"><i class="bi bi-laptop"></i> Sessões</summary>
+              <div class="acao-pop-corpo text-start acao-pop-largo">
+                <p class="small fw-semibold mb-2">Aparelhos logados de {{ u.login }}</p>
+                <ul class="list-unstyled small mb-2 lista-sessoes">
+                  {% for s in sessoes_abertas.get(u.login, []) %}
+                  <li class="d-flex align-items-center gap-2 mb-2">
+                    <span class="flex-grow-1"><b>{{ s.navegador }}</b>{% if s.id == sessao_atual %} <span class="selo st-neutro">esta</span>{% endif %}<br><span class="text-body-secondary">{{ s.ip or '?' }} · desde {{ s.criada_em|quando }} · uso {{ s.ultimo_uso|quando }}</span></span>
+                    {% if s.id != sessao_atual %}
+                    <form method="post">
+                      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                      <input type="hidden" name="acao" value="encerrar_sessao">
+                      <input type="hidden" name="login" value="{{ u.login }}">
+                      <input type="hidden" name="sessao" value="{{ s.id }}">
+                      <button class="btn btn-sm btn-outline-danger" aria-label="Encerrar a sessão {{ s.navegador }} de {{ u.login }}"><i class="bi bi-x-lg"></i></button>
+                    </form>
+                    {% endif %}
+                  </li>
+                  {% endfor %}
+                </ul>
+                <form method="post">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="acao" value="encerrar_todas">
+                  <input type="hidden" name="login" value="{{ u.login }}">
+                  <button class="btn btn-sm btn-outline-danger w-100">Encerrar {{ 'as outras' if u.login == eu.login else 'todas' }}</button>
+                </form>
+              </div>
+            </details>
+            {% endif %}
+            <details class="acao-pop">
+              <summary class="btn btn-sm btn-outline-secondary"><i class="bi bi-three-dots"></i> Mais</summary>
+              <div class="acao-pop-corpo text-start acao-pop-largo">
+                <form method="post" autocomplete="off" class="mb-3">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="acao" value="senha">
+                  <input type="hidden" name="login" value="{{ u.login }}">
+                  <p class="small fw-semibold mb-1">Nova senha de {{ u.login }}</p>
+                  <input class="form-control form-control-sm mb-2" type="password" name="senha" required minlength="{{ senha_min }}" autocomplete="new-password" placeholder="mín. {{ senha_min }} caracteres" aria-label="Nova senha de {{ u.login }}">
+                  <input class="form-control form-control-sm mb-2" type="password" name="senha2" required minlength="{{ senha_min }}" autocomplete="new-password" placeholder="repita" aria-label="Repita a nova senha">
+                  <button class="btn btn-sm btn-outline-primary w-100">Redefinir senha</button>
+                </form>
+                {% if u.login != eu.login %}
+                <form method="post" class="mb-3">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="acao" value="perfil">
+                  <input type="hidden" name="login" value="{{ u.login }}">
+                  <input type="hidden" name="perfil" value="{{ 'tecnico' if u.admin else 'admin' }}">
+                  <p class="small fw-semibold mb-1">Perfil <span class="text-body-secondary fw-normal">(pede confirmar identidade)</span></p>
+                  <button class="btn btn-sm btn-outline-secondary w-100"><i class="bi bi-shield"></i> {{ 'Tornar técnico' if u.admin else 'Tornar administrador' }}</button>
+                </form>
+                {% if tem_app %}
+                <form method="post" class="mb-3" data-confirmar="Redefinir o app autenticador de {{ u.login }}? As sessões dele caem e ele cadastra de novo no próximo login.">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="acao" value="redefinir_app">
+                  <input type="hidden" name="login" value="{{ u.login }}">
+                  <label class="small fw-semibold mb-1" for="motivo-{{ loop.index }}">Redefinir app autenticador</label>
+                  <input id="motivo-{{ loop.index }}" class="form-control form-control-sm mb-2" name="motivo" required minlength="5" maxlength="200" placeholder="Motivo (ex.: perdeu o celular)">
+                  <button class="btn btn-sm btn-outline-warning w-100"><i class="bi bi-phone-flip"></i> Redefinir app</button>
+                </form>
+                {% endif %}
+                {% endif %}
+                {% if u.login in bloqueados %}
+                <form method="post" class="mb-3">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="acao" value="desbloquear">
+                  <input type="hidden" name="login" value="{{ u.login }}">
+                  <button class="btn btn-sm btn-outline-secondary w-100"><i class="bi bi-unlock"></i> Desbloquear login</button>
+                </form>
+                {% endif %}
+                {% if u.login != eu.login %}
+                {% if u.ativo %}
+                <form method="post" data-confirmar="Desativar {{ u.login }}? A pessoa sai da área do TI na hora.">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="acao" value="desativar">
+                  <input type="hidden" name="login" value="{{ u.login }}">
+                  <label class="small fw-semibold mb-1" for="transf-{{ loop.index }}">Desativar{% if abertos.get(u.login) %} e passar os {{ abertos[u.login] }} chamado(s) aberto(s) para{% endif %}</label>
+                  {% if abertos.get(u.login) %}
+                  <select id="transf-{{ loop.index }}" class="form-select form-select-sm mb-2" name="transferir_para">
+                    <option value="">ninguém (ficam sem responsável)</option>
+                    {% for t in equipe_ativa if t.login != u.login %}<option value="{{ t.login }}">{{ t.nome }}</option>{% endfor %}
+                  </select>
+                  {% endif %}
+                  <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-person-dash"></i> Desativar</button>
+                </form>
+                {% else %}
+                <form method="post" class="mb-2">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="acao" value="ativar">
+                  <input type="hidden" name="login" value="{{ u.login }}">
+                  <button class="btn btn-sm btn-outline-success w-100"><i class="bi bi-person-check"></i> Reativar</button>
+                </form>
+                <form method="post" data-confirmar="Remover {{ u.login }} de vez? O nome continua no histórico dos chamados.">
+                  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="acao" value="remover">
+                  <input type="hidden" name="login" value="{{ u.login }}">
+                  <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-trash"></i> Remover de vez</button>
+                </form>
+                {% endif %}
+                {% endif %}
+              </div>
+            </details>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<p class="small text-body-secondary mt-3 mb-0"><i class="bi bi-info-circle"></i> Também dá para criar técnicos pelo botão <b>Usuários</b> do HelpDesk no painel do servidor, ou na pasta do sistema com <code>python usuarios.py criar ana.souza "Ana Souza"</code>. Administrador que perdeu o celular e os códigos, sem outro administrador: <code>python usuarios.py redefinir-app login</code> no servidor.</p>
+{% endblock %}

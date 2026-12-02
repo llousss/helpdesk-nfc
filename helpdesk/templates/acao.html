@@ -1,0 +1,65 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Ação #{{ a.id }} · {{ a.nome }}{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('ti.acoes_fila') }}"><i class="bi bi-arrow-left"></i> Fila de ações</a>
+
+<div class="cab">
+  <div class="cab-eq">
+    <span class="eq-ic grande"><i class="bi bi-{{ a.def.icone if a.def else 'joystick' }}"></i></span>
+    <div>
+      <p class="sobre mb-0">Ação #{{ a.id }} · {{ RISCOS[a.risco] }}{% if a.simulacao %} · <b>simulação</b>{% elif a.dados.simulado %} · <b class="text-warning-emphasis">a máquina respondeu em simulação (nada foi feito)</b>{% endif %}</p>
+      <h1 class="h3 mb-1">{{ a.nome }}</h1>
+      <p class="mb-0"><a href="{{ url_for('ti.dispositivo', dispositivo_id=m.id) }}">{{ m.hostname }}</a>{% if eq %} · <a href="{{ url_for('ti.equipamento', codigo=eq.codigo) }}">{{ eq.codigo }} · {{ eq.nome }}</a>{% endif %}
+        · {% if m.online %}<span class="selo st-ok">online</span>{% else %}<span class="selo st-alerta">offline</span>{% endif %}</p>
+    </div>
+  </div>
+  <div class="cab-acoes">
+    {% if pode_cancelar %}
+    <form method="post" action="{{ url_for('ti.acao_cancelar', acao_id=a.id) }}" data-confirmar="Cancelar esta ação? Ela ainda não foi entregue à máquina.">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-outline-secondary"><i class="bi bi-x-circle"></i> Cancelar</button>
+    </form>
+    {% endif %}
+    {% if not a.aberta and pode('remoto.baixo_risco') and a.def %}<a class="btn btn-outline-primary" href="{{ url_for('ti.acao_nova', dispositivo_id=m.id, tipo=a.acao, chamado=a.chamado_id) }}"><i class="bi bi-arrow-repeat"></i> Pedir de novo</a>{% endif %}
+  </div>
+</div>
+
+<section class="card shadow-sm mb-3 acao-estado" id="acao-estado" {% if a.aberta %}data-eventos="{{ url_for('ti.acao_eventos', acao_id=a.id) }}"{% endif %}>
+  <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+    <span class="selo fs-6 {{ acao_classe(a.situacao) }}" id="acao-selo">{{ a.situacao_txt }}</span>
+    <span class="flex-grow-1" id="acao-resultado" aria-live="polite">{{ a.resultado or ('Esperando a máquina pedir as ações dela (a cada ~1 min).' if a.situacao == 'aguardando' else '') }}</span>
+    {% if a.aberta %}<span class="small text-body-secondary" id="acao-vivo"><span class="spinner-grow spinner-grow-sm" aria-hidden="true"></span> ao vivo</span>{% endif %}
+  </div>
+</section>
+
+<div class="config-grade">
+<section class="card shadow-sm"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-card-text"></i> Pedido</h2>
+  <p class="acao-previa-linha font-monospace">{{ a.resumo }}</p>
+  <dl class="dados">
+    <div><dt>Motivo</dt><dd>{{ a.motivo }}</dd></div>
+    <div><dt>Chamado</dt><dd>{% if a.chamado_id %}<a href="{{ url_for('ti.chamado', chamado_id=a.chamado_id) }}">#{{ a.chamado_id }}</a>{% else %}—{% endif %}</dd></div>
+    <div><dt>Pedida por</dt><dd>{{ a.pedido_por }}{% if a.reautenticado %} <span class="selo st-ok" title="Confirmou senha e app autenticador">identidade confirmada</span>{% endif %}</dd></div>
+    {% if a.agendada_para %}<div><dt>Agendada para</dt><dd>{{ a.agendada_para|data_hora }}</dd></div>{% endif %}
+  </dl>
+</div></section>
+
+<section class="card shadow-sm"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-clock-history"></i> Linha do tempo</h2>
+  <ol class="acao-tempo">
+    <li class="feito"><b>Pedida</b> {{ a.pedido_em|data_hora }}</li>
+    <li class="{{ 'feito' if a.entregue_em }}"><b>Entregue à máquina</b> {{ a.entregue_em|data_hora if a.entregue_em else ('vence ' ~ (a.expira_em|data_hora) if a.situacao == 'aguardando' else '—') }}</li>
+    <li class="{{ 'feito' if a.iniciada_em }}"><b>Começou</b> {{ a.iniciada_em|data_hora if a.iniciada_em else '—' }}</li>
+    <li class="{{ 'feito' if a.terminada_em }}"><b>Terminou</b> {{ a.terminada_em|data_hora if a.terminada_em else '—' }}{% if a.cancelada_por %} (cancelada por {{ a.cancelada_por }}){% endif %}</li>
+  </ol>
+</div></section>
+</div>
+
+{% if a.saida or diag %}
+<section class="card shadow-sm mt-3"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-terminal"></i> O que a máquina respondeu</h2>
+  {% if diag %}<p><a class="btn btn-sm btn-outline-primary" href="{{ url_for('ti.acao_diagnostico', acao_id=a.id) }}"><i class="bi bi-file-earmark-zip"></i> Baixar pacote de diagnóstico</a> <span class="small text-body-secondary">{{ ((a.dados.tamanho or 0) / 1024)|round|int }} KB · só o TI vê</span></p>{% endif %}
+  {% if a.saida %}<pre class="acao-saida">{{ a.saida }}</pre>{% endif %}
+</div></section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='acoes.js') }}"></script>{% endblock %}

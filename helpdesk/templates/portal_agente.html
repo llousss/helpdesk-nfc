@@ -1,0 +1,56 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}Agente das máquinas{% endblock %}
+{% block conteudo %}
+<h1 class="pt-h1">O programa do TI no seu computador</h1>
+<p class="pt-sub">Transparência (LGPD): o que o <b>Agente TI</b> faz, o que ele lê e o que ele <b>nunca</b> lê.</p>
+
+<div class="pt-card">
+  <h2 class="h6 fw-bold"><i class="bi bi-question-circle"></i> Para que serve</h2>
+  <p class="mb-0">Os computadores da empresa têm um programa leve do TI que mantém o inventário atualizado sozinho e avisa
+  quando algo não vai bem (disco cheio, antivírus desligado, defeito no disco). Assim, quando você abre um chamado, o
+  técnico já chega sabendo o que está acontecendo com a máquina.</p>
+</div>
+
+<div class="pt-card">
+  <h2 class="h6 fw-bold"><i class="bi bi-check2-circle text-success"></i> O que ele lê</h2>
+  <ul class="mb-0">
+    <li>Nome do computador, fabricante, modelo e número de série;</li>
+    <li>processador, memória e discos (espaço livre e saúde do disco);</li>
+    <li>versão do Windows e as últimas atualizações instaladas;</li>
+    <li>se o antivírus está ligado e atualizado;</li>
+    <li>rede: IP, gateway, DNS, se é Wi-Fi ou cabo e o endereço da placa (MAC);</li>
+    <li>há quanto tempo o computador está ligado;</li>
+    <li>impressoras instaladas e quantos documentos estão na fila;</li>
+    <li>lista de programas instalados (nome e versão);</li>
+    <li>um resumo dos erros graves do Windows nas últimas 24 horas;</li>
+    <li>{% if coletar_usuario %}<b>o usuário do Windows que está conectado</b> (para o técnico saber de quem é a máquina){% else %}o usuário conectado <b>só se o TI ligar essa opção</b> (hoje está <b>desligada</b>){% endif %}.</li>
+  </ul>
+</div>
+
+<div class="pt-card">
+  <h2 class="h6 fw-bold"><i class="bi bi-x-octagon text-danger"></i> O que ele nunca lê</h2>
+  <ul class="mb-0">
+    <li>seus arquivos e documentos, e-mails ou conversas;</li>
+    <li>sites que você visita ou histórico do navegador;</li>
+    <li>o que aparece na sua tela (nada de prints) ou o que você digita;</li>
+    <li>senhas, câmera ou microfone.</li>
+  </ul>
+</div>
+
+<div class="pt-card">
+  <h2 class="h6 fw-bold"><i class="bi bi-shield-lock"></i> Segurança e uso dos dados</h2>
+  <ul class="mb-0">
+    <li>Os dados vão só para o HelpDesk do TI, dentro da rede da empresa. Nada é mandado para a internet, e o programa não
+    abre nenhuma porta no seu computador.</li>
+    <li>Só a equipe do TI vê esses dados, e só para o suporte e o controle dos equipamentos da empresa.</li>
+    <li>O TI pode pedir ao programa só <b>ações de uma lista fechada</b> para resolver problemas sem ir até você:
+    reiniciar o serviço de impressão, limpar o cache de internet, renovar a conexão de rede, mostrar um aviso na tela,
+    reiniciar o computador (com aviso e opção de adiar) e ajustar a configuração de rede. Nenhuma delas lê seus
+    arquivos. Cada ação tem o nome de quem pediu e o motivo registrados.</li>
+    <li>Quando a ação aparece na tela (aviso, reinício), você vê uma janela do <b>Suporte TI</b>. As outras ficam no
+    histórico do seu chamado, em linguagem simples (ex.: "O TI reiniciou o serviço de impressão do seu computador").</li>
+    <li>Notebook fora da empresa (em casa, no 4G) fica sem mandar nada até voltar para a rede da empresa.</li>
+    <li>Dúvidas ou pedidos sobre os seus dados: <a href="{{ url_for('publico.abrir_chamado') }}">abra um chamado</a> para o TI.</li>
+  </ul>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+<!-- WinSW: serviço do Windows do agente (mesmo padrão dos serviços do servidor). Roda como LocalSystem (padrão do
+     WinSW). O executável fica atrás da junção "atual" (atualização atômica: atualizador.py). -->
+<service>
+  <id>AgenteTI</id>
+  <name>Agente TI (HelpDesk)</name>
+  <description>Inventário e saúde desta máquina para o HelpDesk do TI. Só leitura; só conexões de saída.</description>
+  <executable>%BASE%\atual\AgenteTI.exe</executable>
+  <workingdirectory>%BASE%</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>%ProgramData%\AgenteTI\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>1024</sizeThreshold>
+    <keepFiles>3</keepFiles>
+  </log>
+</service>

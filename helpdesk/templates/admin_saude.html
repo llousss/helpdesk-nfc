@@ -1,0 +1,118 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Saúde do sistema{% endblock %}
+{% block conteudo %}
+{% set b = s.backup %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Saúde do sistema</h1>
+    <p class="text-body-secondary small mb-0">Banco, arquivos, backups, erros e tarefas automáticas desta instância (porta {{ s.porta }}).</p>
+  </div>
+  <form method="post" action="{{ url_for('admin.saude_backup') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="btn btn-sm btn-primary"><i class="bi bi-cloud-arrow-down" aria-hidden="true"></i> Fazer backup agora</button>
+  </form>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body">
+    <div class="small text-body-secondary">Banco de dados</div>
+    <div class="fs-4 fw-bold">{{ s.banco.tamanho|tamanho or '0 KB' }}</div>
+    <div class="small text-body-secondary">esquema v{{ s.banco.versao_esquema }}</div>
+  </div></div></div>
+  <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body">
+    <div class="small text-body-secondary">Anexos (uploads)</div>
+    <div class="fs-4 fw-bold">{{ s.uploads.tamanho|tamanho or '0 KB' }}</div>
+    <div class="small text-body-secondary">{{ s.uploads.arquivos }} arquivo(s)</div>
+  </div></div></div>
+  <div class="col-6 col-lg-3"><div class="card shadow-sm h-100 {{ 'border-danger' if b.atrasado }}"><div class="card-body">
+    <div class="small text-body-secondary">Último backup</div>
+    {% if b.ultima %}
+      <div class="fs-4 fw-bold {{ 'text-danger' if b.atrasado }}">{{ b.ultima.quando|quando }}</div>
+      <div class="small text-body-secondary">{{ b.copias }} cópia(s), {{ b.espaco|tamanho }}</div>
+    {% else %}
+      <div class="fs-4 fw-bold text-danger">Nenhum</div>
+      <div class="small text-body-secondary">Use “Fazer backup agora”.</div>
+    {% endif %}
+  </div></div></div>
+  <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body">
+    <div class="small text-body-secondary">Sessões do TI abertas</div>
+    <div class="fs-4 fw-bold">{{ s.sessoes.total }}</div>
+    <div class="small text-body-secondary">{{ s.sessoes.pessoas }} pessoa(s)</div>
+  </div></div></div>
+</div>
+
+<div class="config-grade">
+<section class="card shadow-sm"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-cloud-check" aria-hidden="true"></i> Backups</h2>
+  {% if b.atrasado %}<div class="alert alert-warning small py-2">{% if b.ultima %}O último backup tem mais de 36 horas.{% else %}Ainda não há backup desta instância.{% endif %} O automático roda todo dia a partir de 01:30; confira os erros recentes abaixo.</div>{% endif %}
+  <dl class="row small mb-0">
+    <dt class="col-5">Pasta</dt><dd class="col-7 font-monospace text-break">{{ b.pasta }}</dd>
+    <dt class="col-5">Retenção</dt><dd class="col-7">{{ b.dias }} dias do banco (a cópia mais recente fica sempre)</dd>
+    <dt class="col-5">Uploads</dt><dd class="col-7">espelho incremental em <span class="font-monospace text-break">{{ b.uploads_espelho }}</span> (nunca apaga)</dd>
+    {% if b.ultima %}<dt class="col-5">Arquivo mais recente</dt><dd class="col-7 font-monospace text-break">{{ b.ultima.nome }} ({{ b.ultima.tamanho|tamanho }})</dd>{% endif %}
+    <dt class="col-5">Âncora da auditoria</dt><dd class="col-7">{% if b.ultima_ancora %}registro {{ b.ultima_ancora.id }}, {{ b.ultima_ancora.quando|quando }} ({{ b.ancoras }} no total){% else %}nenhuma ainda (grava junto com o backup){% endif %}</dd>
+  </dl>
+  <p class="small text-body-secondary mt-2 mb-0">O painel do servidor também faz um backup completo às 02:00 (zip com banco e anexos).</p>
+</div></section>
+
+<section class="card shadow-sm"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i> Erros recentes</h2>
+  <p class="small text-body-secondary">Avisos e erros desde que o serviço subiu (até 50, mais recentes primeiro).</p>
+  {% if s.erros %}
+  <ul class="list-unstyled small mb-0 lista-erros">
+    {% for l in s.erros %}
+    <li class="py-1 border-bottom"><span class="badge {{ 'text-bg-danger' if l.nivel in ('ERROR', 'CRITICAL') else 'text-bg-warning' }}">{{ 'Erro' if l.nivel in ('ERROR', 'CRITICAL') else 'Aviso' }}</span>
+      <span class="text-body-secondary">{{ l.quando.strftime('%d/%m %H:%M') }} · {{ l.origem }}</span><br><span class="text-break">{{ l.texto }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="small mb-0 text-success"><i class="bi bi-check-circle" aria-hidden="true"></i> Nenhum aviso nem erro desde que o serviço subiu.</p>{% endif %}
+</div></section>
+
+{% set nf = s.notificacoes %}
+<section class="card shadow-sm {{ 'border-danger' if nf.falhas }}" id="notificacoes"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-send" aria-hidden="true"></i> Notificações (e-mail e WhatsApp)</h2>
+  <dl class="row small mb-2">
+    <dt class="col-5">Na fila</dt><dd class="col-7">{{ nf.pendentes }}{% if nf.espera_min %} · a mais antiga espera há {{ nf.espera_min }} min{% endif %}</dd>
+    <dt class="col-5">Saíram em 24 h</dt><dd class="col-7">{{ nf.enviadas_24h }} <span class="text-body-secondary">(em modo log contam as registradas)</span></dd>
+    <dt class="col-5">Desistidas</dt><dd class="col-7 {{ 'text-danger fw-semibold' if nf.falhas }}">{{ nf.falhas }}</dd>
+  </dl>
+  {% if nf.falhas_lista %}
+  <table class="table table-sm small align-middle">
+    <thead><tr><th scope="col">Nº</th><th scope="col">Canal / chamado</th><th scope="col">Erro</th><th scope="col"><span class="oculto-acessivel">Ações</span></th></tr></thead>
+    <tbody>{% for n in nf.falhas_lista %}<tr>
+      <td>{{ n.id }}</td><td>{{ 'E-mail' if n.canal == 'email' else 'WhatsApp' }}{% if n.chamado_id %} · #{{ n.chamado_id }}{% endif %}<br><span class="text-body-secondary">{{ n.criado_em|quando }}</span></td>
+      <td class="text-break">{{ n.ultimo_erro }}</td>
+      <td class="text-nowrap"><form method="post" action="{{ url_for('admin.saude_notificacoes') }}" class="d-inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ n.id }}">
+        <button class="btn btn-sm btn-outline-primary" name="acao" value="reenviar" title="Tentar de novo"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="oculto-acessivel">Tentar de novo</span></button>
+        <button class="btn btn-sm btn-outline-secondary" name="acao" value="cancelar" title="Descartar"><i class="bi bi-x-lg" aria-hidden="true"></i><span class="oculto-acessivel">Descartar</span></button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  <form method="post" action="{{ url_for('admin.saude_notificacoes') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="btn btn-sm btn-outline-secondary" name="acao" value="processar"><i class="bi bi-send" aria-hidden="true"></i> Enviar a fila agora</button>
+    <span class="small text-body-secondary ms-1">sem esperar o agrupamento (o envio automático roda a cada poucos segundos)</span>
+  </form>
+</div></section>
+
+<section class="card shadow-sm"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Tarefas em segundo plano</h2>
+  {% if s.tarefas %}
+  <table class="table table-sm small align-middle mb-0">
+    <thead><tr><th scope="col">Tarefa</th><th scope="col">Última vez</th></tr></thead>
+    <tbody>{% for t in s.tarefas %}<tr><td>{{ t.nome_legivel }}</td><td class="{{ 'text-danger' if t.parada }}">{{ t.ultima|quando }}{% if t.parada %} <span class="badge text-bg-danger">parada?</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="small text-body-secondary mb-0">Nenhuma tarefa rodou ainda (elas rodam só no serviço, a cada minuto).</p>{% endif %}
+</div></section>
+
+<section class="card shadow-sm"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-info-circle" aria-hidden="true"></i> Versão e configuração</h2>
+  <dl class="row small mb-0">
+    <dt class="col-5">Versão publicada</dt><dd class="col-7">{% if s.versao.commit %}<span class="font-monospace">{{ s.versao.commit[:10] }}</span>{% if s.versao.ramo %} ({{ s.versao.ramo }}){% endif %}{% else %}desconhecida{% endif %} <span class="text-body-secondary">· {{ s.versao.origem }}</span></dd>
+    <dt class="col-5">Esquema do banco</dt><dd class="col-7">versão {{ s.banco.versao_esquema }}</dd>
+    {% for nome, modo in s.modos.items() %}<dt class="col-5">{{ nome }}</dt><dd class="col-7"><span class="badge {{ 'text-bg-success' if modo in ('smtp', 'enviar', 'real') else 'text-bg-secondary' }}">{{ modo }}</span></dd>{% endfor %}
+    <dt class="col-5">Auditoria</dt><dd class="col-7">{{ s.auditoria.linhas }} registro(s) · <a href="{{ url_for('admin.auditoria') }}">conferir a cadeia</a></dd>
+    <dt class="col-5">Registros</dt><dd class="col-7">{% for t, n in s.banco.contagens.items() %}{{ t }}: {{ n }}{{ ', ' if not loop.last }}{% endfor %}</dd>
+  </dl>
+</div></section>
+</div>
+{% endblock %}

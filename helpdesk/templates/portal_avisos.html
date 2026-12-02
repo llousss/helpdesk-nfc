@@ -1,0 +1,37 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}Novidades{% endblock %}
+{% block conteudo %}
+<div class="pt-topo-lista">
+  <div>
+    <h1 class="pt-h1">Novidades</h1>
+    <p class="pt-sub mb-0">O que mudou nos seus chamados. Toque para abrir.</p>
+  </div>
+  {% if lista|selectattr('lido_em', 'none')|list %}
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="pt-btn" type="submit"><i class="bi bi-check2-all"></i> Marcar como lidas</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if lista %}
+<div class="pt-card p-0">
+  {% for n in lista %}
+  <a class="pt-aviso-item {{ 'nao-lido' if not n.lido_em }}" href="{{ url_for('colaborador.aviso_abrir', interna_id=n.id) }}">
+    <i class="bi {{ {'recebido': 'bi-inbox', 'andamento': 'bi-person-gear', 'resposta': 'bi-chat-dots', 'concluido': 'bi-check2-circle', 'aviso': 'bi-megaphone'}.get(n.evento, 'bi-bell') }} fs-5" aria-hidden="true"></i>
+    <span class="flex-grow-1">
+      <b>{{ n.titulo }}</b>{% if not n.lido_em %}<span class="oculto-acessivel"> (não lida)</span>{% endif %}
+      {% if n.texto %}<span class="d-block">{{ n.texto }}</span>{% endif %}
+      <small>{{ n.atualizado_em|quando }}{% if n.vezes > 1 %} · {{ n.vezes }} novidades{% endif %}</small>
+    </span>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="pt-card pt-vazio">
+  <i class="bi bi-bell" aria-hidden="true"></i>
+  <b>Nenhuma novidade</b>
+  Quando o TI responder ou mudar a situação de um chamado seu, aparece aqui.
+  <div class="mt-3"><a class="pt-btn" href="{{ url_for('colaborador.preferencias') }}"><i class="bi bi-sliders"></i> Escolher como ser avisado</a></div>
+</div>
+{% endif %}
+{% endblock %}

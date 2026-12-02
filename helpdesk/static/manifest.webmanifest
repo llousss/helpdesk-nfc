@@ -1,0 +1,14 @@
+{
+  "name": "Suporte TI",
+  "short_name": "Suporte TI",
+  "description": "Abra e acompanhe chamados do TI.",
+  "lang": "pt-BR",
+  "start_url": "/meus-chamados",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#212529",
+  "theme_color": "#212529",
+  "icons": [
+    {"src": "/static/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}

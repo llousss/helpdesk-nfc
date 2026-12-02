@@ -1,0 +1,107 @@
+{# Miolo da fila (lista densa ou quadro). Renderizado na página e em /admin?parcial=1 (atualização ao vivo). #}
+{% from '_macros.html' import selo, prio, sla_barra, iniciais with context %}
+<div class="fila-miolo" data-ultimo-evento="{{ ultimo_evento }}" data-total="{{ d.total }}"
+     data-contagens='{{ d.contagens|tojson }}' data-resumo='{{ d.resumo|tojson }}'>
+{% if d.modo == 'quadro' %}
+  <div class="quadro" role="list" aria-label="Quadro por situação">
+    {% for status, lista in d.colunas.items() %}
+    <section class="quadro-col" data-coluna="{{ status }}" aria-label="{{ status }}">
+      <header class="quadro-cab">{{ selo(status) }} <span class="cont">{{ lista|length }}</span>{% if status == 'Concluído' %}<span class="small text-body-secondary">últimos {{ fila.QUADRO_CONCLUIDOS_DIAS }} dias</span>{% endif %}</header>
+      <div class="quadro-cartoes" data-soltar="{{ status }}">
+        {% for c in lista %}
+        <article class="cartao {{ sla_classe(c.sla) }}" draggable="{{ 'true' if pode('chamado.status') else 'false' }}" data-id="{{ c.id }}" data-status="{{ c.status }}" data-href="{{ url_for('ti.chamado', chamado_id=c.id) }}" tabindex="-1" role="listitem">
+          <div class="cartao-topo">
+            <a href="{{ url_for('ti.chamado', chamado_id=c.id) }}" class="cartao-n">#{{ c.id }}</a>
+            {{ prio(c.prioridade, c.prioridade_motivo) }}
+            {% if respondido_colab(c) %}<span class="badge text-bg-primary" title="O colaborador respondeu"><i class="bi bi-chat-dots-fill"></i></span>{% endif %}
+            {% if c.mais_um %}<span class="mais-um">+{{ c.mais_um|length }}</span>{% endif %}
+          </div>
+          <a class="cartao-tit" href="{{ url_for('ti.chamado', chamado_id=c.id) }}">{{ titulo_chamado(c) }}</a>
+          <div class="cartao-meta">{{ c.nome }}{% if c.eq_nome %} · {{ c.eq_nome }}{% endif %}{% if c.grupo_nome %} · <i class="bi bi-people" aria-hidden="true"></i> {{ c.grupo_nome }}{% endif %}</div>
+          <div class="cartao-rodape">
+            {% if c.status != 'Concluído' %}{{ sla_barra(c.sla, compacto=True) }}{% else %}<span class="small text-body-secondary">{{ c.data_conclusao|quando }}</span>{% endif %}
+            {% if c.resp_nome %}{{ iniciais(c.resp_nome) }}{% endif %}
+          </div>
+          {% if pode('chamado.status') %}
+          <label class="oculto-acessivel" for="mover-{{ c.id }}">Mover #{{ c.id }} para</label>
+          <select class="form-select form-select-sm cartao-mover" id="mover-{{ c.id }}" data-mover="{{ c.id }}">
+            <option value="">Mover para…</option>
+            {% for s in fila.QUADRO if s != c.status %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+          </select>
+          {% endif %}
+        </article>
+        {% else %}
+        <p class="quadro-vazio">Nada aqui.</p>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="table-responsive fila-tabela-wrap">
+    <table class="table table-hover align-middle mb-0 fila-tabela">
+      <thead>
+        <tr>
+          <th class="col-sel"><input class="form-check-input" type="checkbox" data-selecionar-todos aria-label="Selecionar todos desta página"></th>
+          <th>Nº</th>
+          <th>Chamado</th>
+          <th class="col-eq">Equipamento</th>
+          <th>Prioridade</th>
+          <th class="col-sla">SLA</th>
+          <th>Responsável</th>
+          <th class="text-center" title="Pessoas que disseram “também estou com esse problema”">+1</th>
+          <th class="col-atual">Atualizado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in d.chamados %}
+        <tr class="fila-linha {{ sla_classe(c.sla) }}{{ ' fila-concluido' if c.status == 'Concluído' }}" data-id="{{ c.id }}" data-href="{{ url_for('ti.chamado', chamado_id=c.id) }}" tabindex="-1">
+          <td class="col-sel"><input class="form-check-input" type="checkbox" name="ids" value="{{ c.id }}" form="form-massa" aria-label="Selecionar #{{ c.id }}"></td>
+          <td class="fw-bold text-nowrap" data-rot="Nº"><a href="{{ url_for('ti.chamado', chamado_id=c.id) }}">#{{ c.id }}</a></td>
+          <td class="col-chamado" data-rot="Chamado">
+            <a class="fila-tit" data-n="{{ c.id }}" href="{{ url_for('ti.chamado', chamado_id=c.id) }}">{{ titulo_chamado(c)|destacar(f.q) }}</a>
+            <div class="fila-sub">
+              {{ selo(c.status) }}
+              {% if respondido_colab(c) %}<span class="badge text-bg-primary" title="O colaborador escreveu depois da última resposta do TI"><i class="bi bi-chat-dots-fill"></i> respondeu</span>{% endif %}
+              {% if c.reaberturas and c.status != 'Concluído' %}<span class="badge text-bg-warning">reaberto</span>{% endif %}
+              {% if c.aviso_id %}<span class="badge text-bg-danger-subtle text-danger-emphasis" title="Ligado a um incidente"><i class="bi bi-megaphone-fill"></i></span>{% endif %}
+              {% if c.mesclado_em %}<span class="badge text-bg-secondary">juntado ao #{{ c.mesclado_em }}</span>{% endif %}
+              {% if c.grupo_nome %}<span class="badge text-bg-secondary-subtle text-secondary-emphasis border" title="Grupo"><i class="bi bi-people" aria-hidden="true"></i> {{ c.grupo_nome }}</span>{% endif %}
+              <span class="text-body-secondary">{{ c.nome }}{% if c.colab_setor or c.eq_setor %} · {{ c.colab_setor or c.eq_setor }}{% endif %}</span>
+            </div>
+          </td>
+          <td class="col-eq" data-rot="Equipamento">{% if c.equipamento_codigo %}<a class="small" href="{{ url_for('ti.equipamento', codigo=c.equipamento_codigo) }}">{{ c.eq_nome or c.equipamento_codigo }}</a><div class="small text-body-secondary">{{ c.equipamento_codigo }}</div>{% else %}<span class="text-body-tertiary small">—</span>{% endif %}</td>
+          <td data-rot="Prioridade">{{ prio(c.prioridade, c.prioridade_motivo) }}</td>
+          <td class="col-sla" data-rot="SLA">{% if c.status != 'Concluído' %}{{ sla_barra(c.sla) }}{% elif c.sla %}<span class="small {{ 'text-success-emphasis' if c.sla.resolucao.estado == 'cumprido' else 'text-danger-emphasis' }}">{{ 'no prazo' if c.sla.resolucao.estado == 'cumprido' else 'fora do prazo' }}</span>{% endif %}</td>
+          <td data-rot="Responsável">{% if c.resp_nome %}<span class="resp">{{ iniciais(c.resp_nome) }} <span>{{ c.resp_nome.split()[0] }}</span></span>{% elif c.status != 'Concluído' %}<span class="text-body-secondary small">ninguém</span>{% endif %}</td>
+          <td class="text-center" data-rot="+1">{% if c.mais_um %}<span class="mais-um" title="{{ c.mais_um|map(attribute='nome')|join(', ') }}">+{{ c.mais_um|length }}</span>{% else %}<span class="text-body-tertiary">—</span>{% endif %}</td>
+          <td class="col-atual small text-body-secondary text-nowrap" data-rot="Atualizado" title="{{ (c.atualizado_em or c.data_hora)|data_hora }}">{{ (c.atualizado_em or c.data_hora)|quando }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center py-5 text-body-secondary vazio">
+          {% if fila.filtrando(f) %}
+            <i class="bi bi-search display-6"></i><br>Nenhum chamado com esses filtros.
+            <div class="mt-2"><a href="{{ url_for('ti.chamados', visao=f.visao) }}" class="btn btn-sm btn-outline-secondary">Limpar filtros</a></div>
+          {% elif f.visao == 'meus' %}
+            <i class="bi bi-cup-hot display-6"></i><br>Nenhum chamado com você. Pegue um em <a href="{{ url_for('ti.chamados', visao='nao_atribuidos') }}">Não atribuídos</a> (tecla <kbd>a</kbd> assume).
+          {% elif f.visao == 'meus_grupos' and d.resumo.sem_grupos %}
+            <i class="bi bi-people display-6"></i><br>Você não está em nenhum grupo. O administrador define os grupos em <b>Equipe → Grupos</b>.
+          {% elif f.visao == 'atrasados' %}
+            <i class="bi bi-emoji-smile display-6"></i><br>Nada fora do prazo. {% if d.resumo.risco %}{{ d.resumo.risco }} perto de estourar: veja em <a href="{{ url_for('ti.chamados') }}">Abertos</a> (no topo).{% endif %}
+          {% else %}
+            <i class="bi bi-check2-circle display-6"></i><br>Fila vazia. Chamado novo aparece aqui sozinho.
+          {% endif %}
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if d.paginas > 1 %}
+  <nav class="fila-paginas" aria-label="Páginas">
+    <a class="btn btn-sm btn-outline-secondary {{ 'disabled' if d.pagina == 1 }}" href="{{ url_for('ti.chamados') }}?{{ fila.consulta(f, page=d.pagina - 1) }}">Anterior</a>
+    <span class="small text-body-secondary">Página {{ d.pagina }} de {{ d.paginas }} · {{ d.total }} chamados</span>
+    <a class="btn btn-sm btn-outline-secondary {{ 'disabled' if d.pagina == d.paginas }}" href="{{ url_for('ti.chamados') }}?{{ fila.consulta(f, page=d.pagina + 1) }}">Próxima</a>
+  </nav>
+  {% endif %}
+{% endif %}
+</div>

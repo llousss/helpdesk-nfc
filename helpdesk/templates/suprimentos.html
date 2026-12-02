@@ -1,0 +1,128 @@
+{% extends 'base_ti.html' %}
+{% from '_macros.html' import kpi with context %}
+{% block titulo %}Suprimentos{% endblock %}
+{% block conteudo %}
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Suprimentos</h1>
+    <p class="text-body-secondary mb-0">Toner, cilindro, papel: o que tem em estoque, quanto cada impressora gasta e o que está acabando.</p>
+  </div>
+</div>
+
+<div class="kpis">
+  {{ kpi('Itens cadastrados', suprimentos|selectattr('ativo')|list|length, 'em uso', icone='box-seam') }}
+  {{ kpi('Estoque baixo', n_baixo, 'no mínimo ou abaixo: hora de comprar' if n_baixo else 'nada acabando', 'kpi-alerta' if n_baixo else 'kpi-ok', 'exclamation-triangle' if n_baixo else 'check-circle') }}
+  {{ kpi('Preventivas pendentes', preventivas|length, 'vencem em até 7 dias ou atrasadas' if preventivas else 'todas em dia', 'kpi-alerta' if preventivas else 'kpi-ok', 'calendar-check') }}
+</div>
+
+<div class="grade-ranking">
+  <section class="card shadow-sm">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h6 fw-bold mb-0">Estoque</h2>
+        {% if pode('suprimento.gerenciar') %}
+        <details class="acao-pop">
+          <summary class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Cadastrar suprimento</summary>
+          <form method="post" action="{{ url_for('ti.suprimento_criar') }}" class="acao-pop-corpo inv-pop-largo">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <label class="form-label small fw-semibold mb-1" for="s-nome">Nome</label>
+            <input id="s-nome" class="form-control form-control-sm mb-2" name="nome" maxlength="80" required placeholder="Ex.: Toner TN-3472">
+            <div class="row g-2">
+              <div class="col-4"><label class="form-label small fw-semibold mb-1" for="s-est">Estoque</label><input id="s-est" class="form-control form-control-sm" type="number" min="0" name="estoque" value="0"></div>
+              <div class="col-4"><label class="form-label small fw-semibold mb-1" for="s-min">Mínimo</label><input id="s-min" class="form-control form-control-sm" type="number" min="0" name="minimo" value="1"></div>
+              <div class="col-4"><label class="form-label small fw-semibold mb-1" for="s-un">Unidade</label><input id="s-un" class="form-control form-control-sm" name="unidade" maxlength="12" value="un"></div>
+            </div>
+            <button class="btn btn-sm btn-primary w-100 mt-2">Cadastrar</button>
+          </form>
+        </details>
+        {% endif %}
+      </div>
+      {% for s in suprimentos %}
+      <div class="inv-item sup-item{{ ' sup-baixo' if s.baixo }}{{ ' text-body-secondary' if not s.ativo }}">
+        <div class="flex-grow-1 inv-min">
+          <b>{{ s.nome }}</b>{% if not s.ativo %} <span class="selo st-neutro">desativado</span>{% elif s.baixo %} <span class="selo st-erro"><i class="bi bi-exclamation-triangle"></i> estoque baixo</span>{% endif %}
+          <div class="small text-body-secondary">mínimo {{ s.minimo }} {{ s.unidade }}</div>
+        </div>
+        <div class="sup-num" aria-label="Estoque"><b>{{ s.estoque }}</b> <span class="small text-body-secondary">{{ s.unidade }}</span></div>
+        {% if pode('suprimento.gerenciar') %}
+        <details class="acao-pop">
+          <summary class="btn btn-sm btn-outline-secondary" aria-label="Movimentar {{ s.nome }}"><i class="bi bi-arrow-down-up"></i><span class="d-none d-md-inline"> Movimentar</span></summary>
+          <div class="acao-pop-corpo inv-pop-largo">
+            <form method="post" action="{{ url_for('ti.suprimento_movimento', suprimento_id=s.id) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <div class="btn-group w-100 mb-2" role="radiogroup" aria-label="Entrada ou saída">
+                <input type="radio" class="btn-check" name="tipo" id="t-sai-{{ s.id }}" value="saida" checked>
+                <label class="btn btn-sm btn-outline-primary" for="t-sai-{{ s.id }}">Saída / troca</label>
+                <input type="radio" class="btn-check" name="tipo" id="t-ent-{{ s.id }}" value="entrada">
+                <label class="btn btn-sm btn-outline-success" for="t-ent-{{ s.id }}">Entrada / compra</label>
+              </div>
+              <div class="row g-2">
+                <div class="col-4"><label class="form-label small fw-semibold mb-1" for="q-{{ s.id }}">Qtd.</label><input id="q-{{ s.id }}" class="form-control form-control-sm" type="number" min="1" max="10000" name="quantidade" value="1" required></div>
+                <div class="col-8"><label class="form-label small fw-semibold mb-1" for="e-{{ s.id }}">Impressora <span class="fw-normal">(saída)</span></label>
+                  <select id="e-{{ s.id }}" class="form-select form-select-sm" name="equipamento"><option value="">— nenhuma —</option>{% for i in impressoras %}<option value="{{ i.codigo }}">{{ i.codigo }} · {{ i.nome }}</option>{% endfor %}</select></div>
+              </div>
+              <input class="form-control form-control-sm mt-2" name="nota" maxlength="200" placeholder="Observação (opcional)" aria-label="Observação">
+              <button class="btn btn-sm btn-primary w-100 mt-2">Registrar</button>
+            </form>
+            <hr class="my-2">
+            <form method="post" action="{{ url_for('ti.suprimento_editar', suprimento_id=s.id) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <label class="form-label small fw-semibold mb-1" for="n-{{ s.id }}">Nome</label>
+              <input id="n-{{ s.id }}" class="form-control form-control-sm mb-2" name="nome" maxlength="80" value="{{ s.nome }}" required>
+              <div class="row g-2">
+                <div class="col-6"><label class="form-label small fw-semibold mb-1" for="m-{{ s.id }}">Mínimo</label><input id="m-{{ s.id }}" class="form-control form-control-sm" type="number" min="0" name="minimo" value="{{ s.minimo }}"></div>
+                <div class="col-6"><label class="form-label small fw-semibold mb-1" for="u-{{ s.id }}">Unidade</label><input id="u-{{ s.id }}" class="form-control form-control-sm" name="unidade" maxlength="12" value="{{ s.unidade }}"></div>
+              </div>
+              <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="ativo" value="1" id="a-{{ s.id }}" {{ 'checked' if s.ativo }}><label class="form-check-label small" for="a-{{ s.id }}">Em uso</label></div>
+              <button class="btn btn-sm btn-outline-secondary w-100 mt-2">Salvar</button>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="vazio text-body-secondary small mb-0">Nenhum suprimento cadastrado. Cadastre o toner de cada modelo de impressora com o estoque mínimo: quando chegar nele, o TI recebe o aviso.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="d-flex flex-column gap-3">
+    <section class="card shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3">Consumo por impressora</h2>
+        {% for dias, rotulo in [(90, '90 dias'), (365, '12 meses')] %}
+        <h3 class="small fw-bold text-body-secondary mt-2">Últimos {{ rotulo }}</h3>
+        {% for c in consumo[dias] %}
+        <div class="small mb-1"><a href="{{ url_for('ti.equipamento', codigo=c.codigo) }}" class="fw-semibold">{{ c.eq_nome or c.codigo }}</a> <span class="text-body-secondary">{{ c.codigo }}</span> · {{ c.total }} {{ c.unidade }} de {{ c.sup_nome }}</div>
+        {% else %}
+        <p class="small text-body-secondary mb-0">Nenhuma troca registrada com impressora.</p>
+        {% endfor %}
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3">Manutenções preventivas pendentes</h2>
+        {% for p in preventivas %}
+        <div class="small mb-2"><a href="{{ url_for('ti.equipamento', codigo=p.codigo) }}#preventiva" class="fw-semibold">{{ p.eq_nome }}</a> · {{ p.descricao }}
+          <span class="selo {{ 'st-erro' if p.situacao == 'vencida' else 'st-alerta' }}">{{ 'atrasada' if p.situacao == 'vencida' else 'vence' }} {{ p.proxima.strftime('%d/%m') }}</span></div>
+        {% else %}
+        <p class="small text-body-secondary mb-0">Tudo em dia. Programe manutenções na ficha de cada equipamento.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3">Últimas movimentações</h2>
+        {% for m in movimentos %}
+        <div class="small mb-1"><b class="{{ 'text-success-emphasis' if m.quantidade > 0 else '' }}">{{ '+' if m.quantidade > 0 }}{{ m.quantidade }}</b> {{ m.sup_nome }}{% if m.equipamento_codigo %} → {{ m.eq_nome or m.equipamento_codigo }}{% endif %} <span class="text-body-secondary">· {{ m.quando|quando }}{% if m.por %} · {{ m.por }}{% endif %}{% if m.nota %} · {{ m.nota }}{% endif %}</span></div>
+        {% else %}
+        <p class="small text-body-secondary mb-0">Nenhuma movimentação ainda.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

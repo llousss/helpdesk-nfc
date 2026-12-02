@@ -1,0 +1,71 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Ações remotas · política{% endblock %}
+{% block conteudo %}
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Ações remotas</h1>
+    <p class="text-body-secondary mb-0">Chave geral, quais ações existem para a equipe e as regras da troca de IP. Tudo fica na auditoria e no histórico das configurações.</p>
+  </div>
+  <div class="cab-acoes"><a class="btn btn-outline-secondary" href="{{ url_for('ti.acoes_fila') }}"><i class="bi bi-joystick"></i> Fila de ações{% if abertas %} ({{ abertas }}){% endif %}</a></div>
+</div>
+
+<section class="card shadow-sm mb-3 chave-geral {{ 'ligada' if pol.ligado else '' }}">
+  <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+    <i class="bi bi-power fs-2" aria-hidden="true"></i>
+    <div class="flex-grow-1">
+      <h2 class="h5 fw-bold mb-1">Chave geral: {{ 'LIGADA' if pol.ligado else 'DESLIGADA' }}</h2>
+      <p class="small mb-0">{% if pol.ligado %}A equipe pode pedir as ações liberadas abaixo. <b>Emergência?</b> Desligue: nada mais é entregue, o que está na fila é cancelado e as máquinas recusam qualquer ação a partir da próxima conversa (~1 min).{% else %}Nenhuma ação é aceita nem entregue, e as máquinas recusam qualquer comando. Ligar pede a confirmação da sua identidade.{% endif %}</p>
+    </div>
+    {% if pol.ligado %}
+    <form method="post" action="{{ url_for('admin.acoes_desligar') }}" data-confirmar="Desligar TODAS as ações remotas agora?">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-danger btn-lg"><i class="bi bi-stop-circle"></i> Desligar tudo</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('admin.acoes_ligar') }}" data-confirmar="Ligar as ações remotas?">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-success"><i class="bi bi-play-circle"></i> Ligar</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+{% if modo != 'real' %}<div class="alert alert-info d-flex gap-2 py-2"><i class="bi bi-eyeglasses"></i><span><b>AGENTE_MODO={{ modo }}</b>: {% if modo == 'simulacao' %}as máquinas recebem os comandos e só registram o que fariam. Para valer, <span class="font-monospace">AGENTE_MODO=real</span> no <span class="font-monospace">.env</span> (depois de testar em VM).{% else %}o agente está desligado neste servidor.{% endif %}</span></div>{% endif %}
+{% if exige_https and not https %}<div class="alert alert-warning d-flex gap-2 py-2"><i class="bi bi-unlock"></i><span>Você está pelo <b>http</b>: os pedidos de ação só são aceitos pelo endereço seguro (https). Veja <span class="font-monospace">docs/decisoes/0006-https-interno.md</span>.</span></div>{% endif %}
+
+<form method="post" action="{{ url_for('admin.acoes_politica_salvar') }}">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="config-grade">
+<section class="card shadow-sm"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-list-check"></i> Catálogo: o que a equipe pode pedir</h2>
+  <p class="small text-body-secondary">Desmarque para tirar uma ação do ar (o agente recusa o que não está no catálogo dele, mesmo assinado). Quem pode: técnico nas de risco baixo/médio; administrador em todas.</p>
+  <ul class="list-unstyled mb-0 acao-politica">
+    {% for a in catalogo %}
+    <li><label class="form-check">
+      <input class="form-check-input" type="checkbox" name="acao_{{ a.chave }}" value="1" {{ 'checked' if a.chave not in pol.desligadas }}>
+      <span><i class="bi bi-{{ a.icone }}" aria-hidden="true"></i> <b>{{ a.nome }}</b> <span class="selo {{ 'st-alerta' if a.risco == 'alto' else 'st-neutro' }}">{{ RISCOS[a.risco]|lower }} · {{ 'admin' if a.risco == 'alto' else 'técnico' }}{% if a.reautenticar %} + senha e código{% endif %}</span><br>
+      <span class="small text-body-secondary">{{ a.explicacao }}</span></span>
+    </label></li>
+    {% endfor %}
+  </ul>
+</div></section>
+
+<section class="card shadow-sm"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-diagram-2"></i> Troca de IP</h2>
+  <label class="form-label fw-semibold" for="p-redes">Sub-redes onde o TI pode pôr IP fixo</label>
+  <textarea id="p-redes" class="form-control font-monospace" name="sub_redes" rows="2" placeholder="198.51.100.0/24">{{ pol.sub_redes|join('\n') }}</textarea>
+  <div class="form-text mb-3">Uma por linha. Vazio = a troca para IP fixo fica bloqueada (voltar para DHCP continua possível).</div>
+  <label class="form-label fw-semibold" for="p-res">IPs reservados (nunca usar)</label>
+  <textarea id="p-res" class="form-control font-monospace" name="reservados" rows="2" placeholder="198.51.100.1 198.51.100.10">{{ pol.reservados|join('\n') }}</textarea>
+  <div class="form-text mb-3">Gateway, servidor, impressoras de rede... (o endereço da rede e o de broadcast já são proibidos).</div>
+  <div class="row g-2">
+    <div class="col-6"><label class="form-label fw-semibold" for="p-dini">Faixa do DHCP: início</label><input id="p-dini" class="form-control font-monospace" name="dhcp_inicio" value="{{ pol.dhcp_inicio }}" placeholder="198.51.100.100"></div>
+    <div class="col-6"><label class="form-label fw-semibold" for="p-dfim">fim</label><input id="p-dfim" class="form-control font-monospace" name="dhcp_fim" value="{{ pol.dhcp_fim }}" placeholder="198.51.100.200"></div>
+  </div>
+  <div class="form-text mb-3">IP fixo dentro da faixa do DHCP é recusado (o DHCP poderia entregar o mesmo IP a outra máquina).</div>
+  <label class="form-label fw-semibold" for="p-prazo">Prazo para a máquina confirmar pelo IP novo (segundos)</label>
+  <input id="p-prazo" class="form-control" type="number" name="prazo_rede_s" min="30" max="300" value="{{ pol.prazo_rede_s }}" style="max-width: 9rem">
+  <div class="form-text">Sem contato pelo IP novo nesse prazo, a máquina volta sozinha para a configuração anterior.</div>
+</div></section>
+</div>
+<div class="mt-3"><button class="btn btn-primary"><i class="bi bi-check-lg"></i> Salvar política</button> <span class="small text-body-secondary ms-2">Pede a confirmação da sua identidade.</span></div>
+</form>
+{% endblock %}

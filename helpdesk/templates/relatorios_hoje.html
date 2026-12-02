@@ -1,0 +1,68 @@
+{% extends 'base_ti.html' %}
+{% from '_relatorios.html' import navegacao, filtros, kpi_comp, barras, colunas, tabela, exportar, sem_dados with context %}
+{% from '_macros.html' import prio with context %}
+{% block titulo %}Relatórios · Hoje{% endblock %}
+{% block cabeca %}<link href="{{ url_for('static', filename='relatorios.css') }}" rel="stylesheet">{% endblock %}
+{% block conteudo %}
+<div class="cab rel-cab">
+  <div>
+    <h1 class="h3 mb-1">Relatórios</h1>
+    <p class="text-body-secondary mb-0">Hoje: o que está acontecendo agora na fila. Cada número abre a fila já filtrada.</p>
+  </div>
+</div>
+{{ navegacao(aba, f) }}
+{{ filtros(f, 'ti.relatorios', com_periodo=False) }}
+
+<section aria-labelledby="t-agora">
+  <h2 id="t-agora" class="visually-hidden">Números de agora</h2>
+  <div class="kpis rel-kpis">{% for k in d.kpis %}{{ kpi_comp(k) }}{% endfor %}</div>
+</section>
+
+<div class="rel-grade">
+  <section class="card shadow-sm rel-largo" aria-labelledby="t-atencao"><div class="card-body">
+    <div class="rel-graf-tit">
+      <h2 id="t-atencao" class="h6 fw-bold m-0">O que pede atenção agora</h2>
+      {{ exportar('atencao', f) }}
+    </div>
+    {% set atencao = d.tabelas.atencao %}
+    {% if atencao %}
+    <p class="small text-body-secondary">Atrasados e em risco de atrasar, do mais antigo para o mais novo (até 10). {% if d.n_atrasados + d.n_risco > atencao|length %}<a href="{{ url_for('ti.chamados', visao='atrasados', setor=f.setor or None, categoria=f.categoria or None) }}">Ver todos os {{ d.n_atrasados }} atrasados na fila</a>.{% endif %}</p>
+    <ol class="rel-atencao list-unstyled mb-0">
+      {% for c in atencao %}
+      <li>
+        <span class="selo {{ 'st-alerta' if c.situacao == 'Atrasado' else 'st-neutro' }}"><i class="bi {{ 'bi-alarm-fill' if c.situacao == 'Atrasado' else 'bi-hourglass-bottom' }}" aria-hidden="true"></i> {{ c.situacao }}</span>
+        <a class="fw-semibold" href="{{ url_for('ti.chamado', chamado_id=c.id) }}">#{{ c.id }} {{ c.resumo }}</a>
+        <span class="small text-body-secondary">{{ prio(c.prioridade_chave) }} · {{ c.sla }} · aberto {{ c.aberto_em }}{% if c.setor %} · {{ c.setor }}{% endif %} · {{ c.responsavel }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    <details class="rel-ver-tabela"><summary>Ver como tabela</summary>{{ tabela('atencao', atencao) }}</details>
+    {% else %}
+    {{ sem_dados('Nada atrasado nem em risco. Quando um chamado chegar a 25% do prazo do SLA, ele aparece aqui.') }}
+    {% endif %}
+  </div></section>
+
+  <section class="card shadow-sm"><div class="card-body">
+    {{ barras('hoje_prioridade', d.tabelas.hoje_prioridade, 'prioridade', 'n', d.resumos.hoje_prioridade, f,
+              vazio='Nenhum chamado aberto agora. Fila zerada.') }}
+  </div></section>
+
+  <section class="card shadow-sm"><div class="card-body">
+    {{ colunas('hoje_idade', d.tabelas.hoje_idade, 'idade', 'n', d.resumos.hoje_idade, f,
+               nota='Dias contados no calendário (horário local).', vazio='Nenhum chamado aberto agora. Fila zerada.') }}
+  </div></section>
+
+  <section class="card shadow-sm" aria-labelledby="t-incidentes"><div class="card-body">
+    <div class="rel-graf-tit">
+      <h2 id="t-incidentes" class="h6 fw-bold m-0">Incidentes ativos</h2>
+      {{ exportar('incidentes', f) }}
+    </div>
+    {% if d.tabelas.incidentes %}
+    {{ tabela('incidentes', d.tabelas.incidentes, legenda='Incidentes ainda não encerrados e quantos chamados estão ligados a cada um') }}
+    {% if pode('aviso.publicar') %}<p class="small mt-2 mb-0"><a href="{{ url_for('ti.avisos') }}">Abrir a tela de incidentes</a></p>{% endif %}
+    {% else %}
+    {{ sem_dados('Nenhum incidente aberto. Quando vários chamados tiverem a mesma origem (ex.: internet fora), crie um incidente e ligue os chamados a ele.') }}
+    {% endif %}
+  </div></section>
+</div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends 'base_celular.html' %}
+{% block titulo %}Chamado #{{ c.id }}{% endblock %}
+{% block conteudo %}
+{% set n = 1 + c.mais_um|length %}
+<section class="cel-ok">
+  <span class="cel-ok-ic"><i class="bi bi-check-lg"></i></span>
+  {% if mais_um and ja %}
+  <h1>Você já está no chamado #{{ c.id }}</h1>
+  <p>Seu nome já tinha sido registrado. São <b>{{ n }} pessoas</b> com esse problema e o TI já sabe.</p>
+  {% elif mais_um %}
+  <h1>Você entrou no chamado #{{ c.id }}</h1>
+  <p>Agora são <b>{{ n }} pessoas</b> com esse problema. O TI vê isso na hora e prioriza.</p>
+  {% else %}
+  <h1>Chamado #{{ c.id }} aberto</h1>
+  {% if email_permitido(c.email) %}
+  <p>O TI já foi avisado. Você recebe a confirmação em <b>{{ c.email if abriu else 'seu e-mail' }}</b>.</p>
+  {% else %}
+  <p>O TI já foi avisado. Guarde o número abaixo: a confirmação por e-mail só vai para endereços {{ EMAIL_DOMINIOS|map('string')|map('replace', '', '@', 1)|join(' ou ') }}.</p>
+  {% endif %}
+  {% endif %}
+</section>
+<div class="cel-numero" aria-label="Número do chamado">Nº do chamado <b>#{{ c.id }}</b></div>
+<dl class="cel-resumo">
+  {% if eq %}
+  <div><dt>Equipamento</dt><dd>{{ eq.nome }} · <span class="cod">{{ eq.codigo }}</span></dd></div>
+  {% if eq.setor or eq.local %}<div><dt>Local</dt><dd>{{ [eq.setor, eq.local]|select|join(' · ') }}</dd></div>{% endif %}
+  {% endif %}
+  <div><dt>Problema</dt><dd>{{ c.problema or c.descricao|truncate(80) }}</dd></div>
+  <div><dt>Situação</dt><dd>{{ situacao(c).texto }}</dd></div>
+</dl>
+{% if mais_um %}<p class="cel-nota">Quem deixou e-mail recebe o aviso quando o TI concluir.</p>{% endif %}
+{% if colaborador and (c.email|lower == colaborador.email or mais_um) %}
+<a class="cel-btn cel-btn-primario mb-2" href="{{ url_for('colaborador.chamado', chamado_id=c.id) }}"><i class="bi bi-chat-left-text"></i> Acompanhar e conversar com o TI</a>
+{% elif abriu %}
+<a class="cel-btn mb-2" href="{{ url_for('colaborador.entrar', proximo=url_for('colaborador.chamado', chamado_id=c.id)) }}"><i class="bi bi-person-check"></i> Acompanhar pelo portal (código no e-mail)</a>
+{% endif %}
+{% if eq %}
+<a class="cel-btn" href="{{ url_for('publico.etiqueta', codigo=eq.codigo) }}"><i class="bi bi-arrow-left"></i> Voltar ao equipamento</a>
+{% else %}
+<a class="cel-btn" href="{{ url_for('publico.inicio') }}"><i class="bi bi-house"></i> Início</a>
+{% endif %}
+{% endblock %}

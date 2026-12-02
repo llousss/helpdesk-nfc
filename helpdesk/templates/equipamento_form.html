@@ -1,0 +1,118 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}{{ 'Editar ' ~ eq.codigo if eq else 'Cadastrar equipamento' }}{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('ti.equipamento', codigo=eq.codigo) if eq else url_for('ti.equipamentos') }}"><i class="bi bi-arrow-left"></i> {{ eq.codigo if eq else 'Equipamentos' }}</a>
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">{{ 'Editar ' ~ eq.nome if eq else 'Cadastrar equipamento' }}</h1>
+    <p class="text-body-secondary mb-0">{% if eq %}O código <b class="font-monospace">{{ eq.codigo }}</b> não muda: é o que está na etiqueta.{% else %}Só tipo, nome e setor são obrigatórios. O resto dá para completar depois.{% endif %}</p>
+  </div>
+</div>
+
+<form method="post" class="card shadow-sm form-equip" novalidate>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if valores.dispositivo and not eq %}<input type="hidden" name="dispositivo" value="{{ valores.dispositivo }}">
+  <div class="alert alert-info small mb-0 rounded-0"><i class="bi bi-cpu"></i> Preenchido com os dados que o agente leu da máquina. Confira o setor e salve: a máquina fica ligada a este equipamento.</div>{% endif %}
+  <div class="card-body">
+    {% if erros %}
+    <div class="alert alert-danger d-flex gap-2" role="alert"><i class="bi bi-exclamation-triangle"></i><ul class="mb-0 ps-3">{% for e in erros %}<li>{{ e }}</li>{% endfor %}</ul></div>
+    {% endif %}
+
+    <fieldset class="mb-4">
+      <legend class="form-legend">Tipo <span class="text-danger">*</span></legend>
+      <div class="tipos" role="radiogroup">
+        {% for k, t in TIPOS.items() %}
+        <label class="tipo-opcao"><input type="radio" name="tipo" value="{{ k }}" required {{ 'checked' if valores.tipo == k }}><span><i class="bi bi-{{ t.icone }}"></i>{{ t.rotulo }}</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <div class="row g-3">
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-semibold" for="f-nome">Nome <span class="text-danger">*</span></label>
+        <input id="f-nome" class="form-control" name="nome" required maxlength="80" value="{{ valores.nome or '' }}" placeholder="Ex.: Impressora do Faturamento">
+        <div class="form-text">É o que aparece em destaque no celular de quem abre o chamado.</div>
+      </div>
+      {% if not eq %}
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-semibold" for="f-codigo">Código da etiqueta</label>
+        <input id="f-codigo" class="form-control font-monospace text-uppercase" name="codigo" maxlength="20" value="{{ valores.codigo or '' }}" placeholder="{{ sugestao }}" pattern="[A-Za-z0-9][A-Za-z0-9\-]*">
+        <div class="form-text">Deixe vazio para usar o próximo: <b class="font-monospace">{{ sugestao }}</b>.</div>
+      </div>
+      {% endif %}
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-semibold" for="f-setor">Setor <span class="text-danger">*</span></label>
+        <input id="f-setor" class="form-control" name="setor" required maxlength="60" list="lista-setores" value="{{ valores.setor or '' }}" placeholder="Ex.: Faturamento">
+        <datalist id="lista-setores">{% for s in setores %}<option value="{{ s }}">{% endfor %}</datalist>
+      </div>
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-semibold" for="f-local">Local</label>
+        <input id="f-local" class="form-control" name="local" maxlength="80" value="{{ valores.local or '' }}" placeholder="Ex.: 2º andar, perto da janela">
+      </div>
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-semibold" for="f-modelo">Modelo</label>
+        <input id="f-modelo" class="form-control" name="modelo" maxlength="120" value="{{ valores.modelo or '' }}" placeholder="Ex.: Brother HL-L6402DW">
+      </div>
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-semibold" for="f-serie">Nº de série</label>
+        <input id="f-serie" class="form-control font-monospace" name="serie" maxlength="60" value="{{ valores.serie or '' }}">
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label fw-semibold" for="f-ip">IP</label>
+        <input id="f-ip" class="form-control font-monospace" name="ip" maxlength="60" value="{{ valores.ip or '' }}" placeholder="Ex.: 198.51.100.61 ou DHCP">
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label fw-semibold" for="f-resp">Responsável</label>
+        <input id="f-resp" class="form-control" name="responsavel" maxlength="80" value="{{ valores.responsavel or '' }}">
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label fw-semibold" for="f-garantia">Garantia até</label>
+        <input id="f-garantia" class="form-control" type="date" name="garantia" value="{{ valores.garantia or '' }}">
+      </div>
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-semibold" for="f-sup">Toner / suprimento</label>
+        <input id="f-sup" class="form-control" name="suprimento" maxlength="120" value="{{ valores.suprimento or '' }}" placeholder="Ex.: Toner TN-3472">
+      </div>
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-semibold" for="f-obs">Observação</label>
+        <textarea id="f-obs" class="form-control" name="observacao" rows="1" maxlength="500">{{ valores.observacao or '' }}</textarea>
+      </div>
+    </div>
+
+    <fieldset class="mt-4">
+      <legend class="form-legend">Compra e patrimônio <span class="text-body-secondary fw-normal small">(opcional)</span></legend>
+      <div class="row g-3">
+        <div class="col-6 col-md-4">
+          <label class="form-label fw-semibold" for="f-pat">Patrimônio</label>
+          <input id="f-pat" class="form-control font-monospace" name="patrimonio" maxlength="40" value="{{ valores.patrimonio or '' }}" placeholder="Ex.: PAT-0123">
+        </div>
+        <div class="col-6 col-md-4">
+          <label class="form-label fw-semibold" for="f-nf">Nota fiscal</label>
+          <input id="f-nf" class="form-control" name="nota_fiscal" maxlength="40" value="{{ valores.nota_fiscal or '' }}" placeholder="Nº da NF">
+        </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-semibold" for="f-forn">Fornecedor</label>
+          <input id="f-forn" class="form-control" name="fornecedor" maxlength="80" value="{{ valores.fornecedor or '' }}" placeholder="Ex.: Kalunga">
+        </div>
+        <div class="col-6 col-md-4">
+          <label class="form-label fw-semibold" for="f-custo">Custo (R$)</label>
+          <input id="f-custo" class="form-control" name="custo" inputmode="decimal" maxlength="20" value="{{ valores.custo if valores.custo is defined and valores.custo is not none else reais(valores.get('custo_centavos'), False) }}" placeholder="Ex.: 2.399,90">
+        </div>
+        <div class="col-6 col-md-4">
+          <label class="form-label fw-semibold" for="f-compra">Data de compra</label>
+          <input id="f-compra" class="form-control" type="date" name="data_compra" value="{{ valores.data_compra or '' }}">
+        </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label fw-semibold" for="f-vida">Vida útil (meses)</label>
+          <input id="f-vida" class="form-control" type="number" min="1" max="600" name="vida_util_meses" value="{{ valores.vida_util_meses or '' }}" placeholder="Ex.: 60 (5 anos)">
+          <div class="form-text">Com a data de compra, a ficha mostra quando a vida útil acaba.</div>
+        </div>
+      </div>
+    </fieldset>
+  </div>
+  <div class="card-footer bg-body d-flex flex-wrap gap-2 justify-content-end">
+    <a class="btn btn-outline-secondary" href="{{ url_for('ti.equipamento', codigo=eq.codigo) if eq else url_for('ti.equipamentos') }}">Cancelar</a>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i> {{ 'Salvar alterações' if eq else 'Cadastrar e gerar etiqueta' }}</button>
+  </div>
+</form>
+{% endblock %}

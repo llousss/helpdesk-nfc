@@ -1,0 +1,90 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Auditoria{% endblock %}
+{% block conteudo %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Auditoria</h1>
+    <p class="text-body-secondary small mb-0">Tudo o que o TI e o sistema fizeram: quem, quando, de onde e o que mudou. Os registros não podem ser editados nem apagados; a cadeia de hash acusa qualquer adulteração.</p>
+  </div>
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.auditoria_csv', **q) }}"><i class="bi bi-filetype-csv" aria-hidden="true"></i> Exportar CSV{% if q %} (filtrado){% endif %}</a>
+</div>
+
+{% if v.ok %}
+<div class="alert alert-success d-flex flex-wrap align-items-center gap-2 py-2" role="status">
+  <i class="bi bi-shield-check fs-5" aria-hidden="true"></i>
+  <span><b>Íntegra.</b> {{ v.total }} registro(s) conferido(s) agora ({{ conferida.strftime('%H:%M') }}){% if v.ancoras %}, incluindo {{ v.ancoras }} âncora(s) guardada(s) fora do banco{% endif %}.</span>
+</div>
+{% else %}
+<div class="alert alert-danger py-2" role="alert">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <i class="bi bi-shield-exclamation fs-5" aria-hidden="true"></i>
+    <b>Alterada a partir do registro {{ v.primeiro_id }}.</b>
+    <a class="ms-auto btn btn-sm btn-outline-danger" href="{{ url_for('admin.auditoria', desde_id=v.primeiro_id) }}">Ver a partir dele</a>
+  </div>
+  <ul class="small mb-0 mt-2">{% for p in v.problemas[:20] %}<li>{{ p }}</li>{% endfor %}{% if v.problemas|length > 20 %}<li>… e mais {{ v.problemas|length - 20 }}</li>{% endif %}</ul>
+  <p class="small mb-0 mt-2">Alguém mexeu direto no arquivo do banco. Guarde uma cópia do banco agora (Sistema → Fazer backup) e avise o responsável pela segurança. O que vier depois do registro {{ v.primeiro_id }} não é confiável.</p>
+</div>
+{% endif %}
+
+<form method="get" class="card shadow-sm mb-3" role="search" aria-label="Filtrar a auditoria">
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-6 col-md-2"><label class="form-label small" for="f-usuario">Pessoa (login)</label><input class="form-control form-control-sm" id="f-usuario" name="usuario" value="{{ f.usuario }}" maxlength="60" placeholder="ana.souza"></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="f-acao">Ação</label><input class="form-control form-control-sm" id="f-acao" name="acao" value="{{ f.acao }}" maxlength="60" list="acoes" placeholder="login."><datalist id="acoes">{% for a in opcoes.acoes %}<option value="{{ a }}">{% endfor %}</datalist></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="f-tipo">Alvo</label><select class="form-select form-select-sm" id="f-tipo" name="alvo_tipo"><option value="">Qualquer</option>{% for t in opcoes.tipos %}<option value="{{ t }}" {{ 'selected' if t == f.alvo_tipo }}>{{ t }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-1"><label class="form-label small" for="f-alvo">Nº / id</label><input class="form-control form-control-sm" id="f-alvo" name="alvo_id" value="{{ f.alvo_id }}" maxlength="60"></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="f-de">De</label><input class="form-control form-control-sm" type="date" id="f-de" name="de" value="{{ f.de }}"></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="f-ate">Até</label><input class="form-control form-control-sm" type="date" id="f-ate" name="ate" value="{{ f.ate }}"></div>
+    {% if f.desde_id %}<input type="hidden" name="desde_id" value="{{ f.desde_id }}">{% endif %}
+    <div class="col-12 col-md-1 d-flex gap-1"><button class="btn btn-sm btn-primary flex-fill">Filtrar</button></div>
+    <div class="col-12 small text-body-secondary">
+      {{ total }} de {{ opcoes.total }} registro(s){% if f.desde_id %} a partir do nº {{ f.desde_id }}{% endif %}.
+      {% if q %}<a href="{{ url_for('admin.auditoria') }}">Limpar filtros</a>{% endif %}
+      Dica: em Ação, “login.” traz todos os logins; “equipe.” as mudanças na equipe.
+    </div>
+  </div>
+</form>
+
+{% if linhas %}
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle small mb-0 tabela-auditoria">
+      <caption class="visually-hidden">Registros da auditoria, mais recentes primeiro</caption>
+      <thead><tr><th scope="col">Nº</th><th scope="col">Quando</th><th scope="col">Quem</th><th scope="col">IP</th><th scope="col">Ação</th><th scope="col">Alvo</th><th scope="col">O que mudou</th></tr></thead>
+      <tbody>
+      {% for r in linhas %}
+        <tr>
+          <td class="font-monospace text-body-secondary">{{ r.id }}</td>
+          <td class="text-nowrap">{{ r.quando|data_hora }}</td>
+          <td>{% if r.usuario %}<a href="{{ url_for('admin.auditoria', usuario=r.usuario) }}" class="text-decoration-none font-monospace">{{ r.usuario }}</a>{% else %}<span class="text-body-secondary">—</span>{% endif %}
+            <span class="badge text-bg-light border">{{ NOMES_PAPEL.get(r.papel, r.papel) }}</span></td>
+          <td class="font-monospace text-nowrap">{{ r.ip or '—' }}</td>
+          <td><a href="{{ url_for('admin.auditoria', acao=r.acao) }}" class="text-decoration-none"><code>{{ r.acao }}</code></a></td>
+          <td class="text-nowrap">{% if r.alvo_tipo %}<a href="{{ url_for('admin.auditoria', alvo_tipo=r.alvo_tipo, alvo_id=r.alvo_id) }}" class="text-decoration-none">{{ r.alvo_tipo }}{% if r.alvo_id %} {{ r.alvo_id }}{% endif %}</a>{% else %}—{% endif %}</td>
+          <td>{% if r.mudancas %}
+            <details><summary>{{ r.mudancas|length }} campo(s)</summary>
+              <table class="table table-sm table-borderless mb-0 mt-1 auditoria-mudancas">
+                <thead><tr><th scope="col">Campo</th><th scope="col">Antes</th><th scope="col">Depois</th></tr></thead>
+                <tbody>{% for campo, antes, depois in r.mudancas %}<tr><th scope="row" class="fw-normal font-monospace">{{ campo }}</th><td><pre class="mb-0">{{ antes }}</pre></td><td><pre class="mb-0">{{ depois }}</pre></td></tr>{% endfor %}</tbody>
+              </table>
+            </details>
+          {% else %}<span class="text-body-secondary">—</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% if paginas > 1 %}
+<nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Páginas">
+  {% if pagina > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.auditoria', pagina=pagina - 1, **q) }}"><i class="bi bi-chevron-left" aria-hidden="true"></i> Mais recentes</a>{% else %}<span></span>{% endif %}
+  <span class="small text-body-secondary">Página {{ pagina }} de {{ paginas }}</span>
+  {% if pagina < paginas %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.auditoria', pagina=pagina + 1, **q) }}">Mais antigos <i class="bi bi-chevron-right" aria-hidden="true"></i></a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="card shadow-sm"><div class="card-body text-center text-body-secondary py-5">
+  <i class="bi bi-search fs-3 d-block mb-2" aria-hidden="true"></i>
+  Nenhum registro com esses filtros. <a href="{{ url_for('admin.auditoria') }}">Ver todos</a>.
+</div></div>
+{% endif %}
+{% endblock %}

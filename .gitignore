@@ -1,0 +1,48 @@
+# Credenciais e configuração local
+.env
+.env.*
+*.env
+!.env.example
+credenciais*.json
+.secret_key
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Bancos, anexos e backups gerados em execução
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+uploads/
+backups/
+backup*/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Logs, temporários e pacotes do agente
+*.log
+*.tmp
+build/
+dist/
+*.exe
+*.zip
+
+# Sistema operacional e IDEs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

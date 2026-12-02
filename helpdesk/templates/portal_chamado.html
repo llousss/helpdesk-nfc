@@ -1,0 +1,129 @@
+{% extends 'base_portal.html' %}
+{% from '_portal.html' import sit, galeria, anexar with context %}
+{% block titulo %}Chamado #{{ c.id }}{% endblock %}
+{% block conteudo %}
+{% set s = c.situacao %}
+{% set dono = c.papel == 'dono' %}
+{% set prev, atrasado = previsao_txt(c) %}
+<div data-chamado="{{ c.id }}" data-estado-url="{{ url_for('colaborador.chamado_estado', chamado_id=c.id) }}"
+     data-estado-inicial='{{ estado|tojson }}'>
+<a class="pt-voltar" href="{{ url_for('colaborador.meus_chamados') }}"><i class="bi bi-arrow-left"></i> Meus chamados</a>
+
+<div class="pt-novidade" data-novidade hidden role="status">
+  <span><i class="bi bi-bell-fill"></i> O TI atualizou este chamado.</span>
+  <button type="button" class="pt-btn" data-recarregar>Ver agora</button>
+</div>
+
+<header class="pt-cab">
+  <span class="pt-cat" aria-hidden="true"><i class="bi bi-{{ icone_categoria(c.categoria) if c.categoria else 'chat-left-text' }}"></i></span>
+  <div>
+    <h1>{{ c.titulo }}</h1>
+    <p>#{{ c.id }} · {{ rotulo_categoria(c.categoria) }} · aberto {{ c.data_hora|quando }}</p>
+  </div>
+</header>
+
+{# ---- faixa da situação, em linguagem simples, com o próximo passo ---- #}
+<div class="pt-faixa {{ s.chave }}" role="status">
+  <i class="bi bi-{{ s.icone }}" aria-hidden="true"></i>
+  <div>
+    <b>{{ s.texto }}</b>
+    {% if not dono %}
+    <p>Você deu +1 neste chamado. Quando o TI resolver, você recebe o aviso.</p>
+    {% elif s.chave == 'voce' %}
+    <p>O TI precisa de uma resposta sua para continuar. Responda lá embaixo.</p>
+    {% elif s.chave == 'confirme' %}
+    <p>O TI marcou como resolvido. Confirme abaixo{% if dias_fechar %} (sem resposta, encerra sozinho em {{ dias_fechar }} dias){% endif %}.</p>
+    {% elif s.chave == 'atendendo' %}
+    <p>{{ c.atendido_por or 'Um técnico' }} está cuidando disso.</p>
+    {% elif s.chave == 'fila' %}
+    <p>O TI já recebeu e vai começar pela ordem de chegada{% if c.mais_um %} — {{ 1 + c.mais_um|length }} pessoas com o mesmo problema{% endif %}.</p>
+    {% else %}
+    <p>{% if c.fechado_auto %}Encerrado automaticamente{% else %}Encerrado{% endif %} {{ c.fechado_em|quando }}.{% if c.avaliacao %} Sua avaliação: <span class="pt-avaliacao">{{ '★' * c.avaliacao }}</span>{% endif %}</p>
+    {% endif %}
+  </div>
+</div>
+
+<ol class="pt-etapas" aria-label="Andamento">
+  {% for e in c.etapas %}
+  <li class="{{ 'feito' if e.feito }} {{ 'atual' if e.atual }}"{% if e.atual %} aria-current="step"{% endif %}><b>{{ e.rotulo }}</b>{% if e.quando and e.feito %}{{ e.quando|quando }}{% endif %}</li>
+  {% endfor %}
+</ol>
+
+<div class="pt-dados">
+  <div class="pt-dado"><span>Quem está atendendo</span><b>{{ c.atendido_por if c.atendido_por and c.status != 'Pendente' else 'Ainda ninguém' }}</b></div>
+  <div class="pt-dado"><span>Previsão</span><b class="{{ 'pt-atrasado' if atrasado }}">{% if prev %}{{ ('era ' ~ prev) if atrasado else ('até ' ~ prev) }}{% elif s.chave == 'voce' %}aguardando você{% else %}—{% endif %}</b></div>
+  {% if eq %}<div class="pt-dado largo"><span>Equipamento</span><b>{{ eq.nome }}</b> <span class="d-inline text-body-secondary">{{ eq.codigo }}{% if eq.setor or eq.local %} · {{ [eq.setor, eq.local]|select|join(' · ') }}{% endif %}</span></div>{% endif %}
+</div>
+
+{# ---- confirmar / reabrir ---- #}
+{% if dono and s.chave == 'confirme' %}
+<section class="pt-card mb-3" id="confirmar" aria-labelledby="tit-confirmar">
+  <h2 class="pt-h2 mt-0" id="tit-confirmar"><i class="bi bi-patch-check"></i> Resolveu?</h2>
+  {% if c.solucao %}<p class="mb-2"><b>O que o TI fez:</b> <span class="pre">{{ c.solucao }}</span></p>{% endif %}
+  <form method="post" action="{{ url_for('colaborador.confirmar', chamado_id=c.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <fieldset>
+      <legend class="small fw-semibold text-body-secondary mb-0">Como foi o atendimento? <span class="fw-normal">(opcional)</span></legend>
+      <div class="pt-estrelas">
+        {% for n in [5, 4, 3, 2, 1] %}
+        <input type="radio" id="nota{{ n }}" name="nota" value="{{ n }}"><label for="nota{{ n }}" title="{{ n }} de 5"><span aria-hidden="true">★</span><span class="oculto-acessivel">{{ n }} de 5 estrelas</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <label class="pt-campo"><span>Quer deixar um comentário? <i>(opcional)</i></span>
+      <textarea name="comentario" rows="2" maxlength="1000" placeholder="Ex.: foi rápido, obrigado!" class="pt-curto"></textarea></label>
+    <button class="pt-btn pt-btn-sucesso pt-btn-grande" type="submit"><i class="bi bi-hand-thumbs-up"></i> Resolveu, obrigado</button>
+  </form>
+  <details class="pt-reabrir">
+    <summary><i class="bi bi-arrow-counterclockwise"></i> Ainda não resolveu</summary>
+    <form method="post" action="{{ url_for('colaborador.reabrir', chamado_id=c.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label class="pt-campo"><span>O que ainda está acontecendo?</span>
+        <textarea name="texto" rows="3" maxlength="4000" required placeholder="Ex.: voltou a travar depois do almoço"></textarea></label>
+      <button class="pt-btn" type="submit"><i class="bi bi-arrow-counterclockwise"></i> Reabrir chamado</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+
+{# ---- conversa ---- #}
+<h2 class="pt-h2"><i class="bi bi-chat-left-text"></i> {{ 'Conversa' if dono else 'Andamento' }}</h2>
+<div class="pt-conversa">
+  {% if dono %}
+  <div class="pt-msg eu">
+    <div class="pt-bolha"><div class="pre">{{ c.descricao }}</div>{{ galeria(abertura, c.id) }}</div>
+    <span class="pt-meta">Você · {{ c.data_hora|quando }}</span>
+  </div>
+  {% else %}
+  <div class="pt-evento">Chamado aberto {{ c.data_hora|quando }}{% if c.problema %}: {{ c.problema }}{% endif %}</div>
+  {% endif %}
+  {% for m in msgs %}
+    {% if m.tipo == 'evento' %}
+    <div class="pt-evento pre">{{ m.texto }} · {{ m.criado_em|quando }}</div>
+    {% else %}
+    {% set eu = m.tipo == 'colaborador' %}
+    <div class="pt-msg {{ 'eu' if eu else 'ti' }}">
+      <div class="pt-bolha"><div class="pre">{{ m.texto }}</div>{{ galeria(m.anexos, c.id) }}</div>
+      <span class="pt-meta">{{ 'Você' if eu and (m.autor_id or '')|lower == colaborador.email else (m.autor or 'TI') }}{% if not eu %} · TI{% endif %} · {{ m.criado_em|quando }}</span>
+    </div>
+    {% endif %}
+  {% endfor %}
+  <span id="fim"></span>
+</div>
+
+{% if dono and not c.fechado_em %}
+<form class="pt-card pt-responder" id="responder" method="post" enctype="multipart/form-data" action="{{ url_for('colaborador.mensagem', chamado_id=c.id) }}" data-rascunho="chamado-{{ c.id }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <label class="pt-campo mb-2"><span>{{ 'Responda ao TI' if s.chave == 'voce' else 'Escrever para o TI' }}</span>
+    <textarea name="texto" rows="3" maxlength="4000" placeholder="{{ 'Responda o que o TI perguntou' if s.chave == 'voce' else 'Mande uma informação, foto ou print' }}">{{ rascunho }}</textarea></label>
+  {{ anexar(max_anexos, 'anexos-msg') }}
+  <div class="pt-responder-acoes">
+    <small class="text-body-secondary">O TI recebe o aviso na hora.</small>
+    <button class="pt-btn pt-btn-primario" type="submit"><i class="bi bi-send"></i> Enviar</button>
+  </div>
+</form>
+{% elif dono %}
+<div class="pt-card pt-vazio py-3">Chamado encerrado. Se o problema voltou, <a href="{{ url_for('publico.abrir_chamado', categoria=c.categoria) }}">abra um novo</a> e cite o nº {{ c.id }}.</div>
+{% endif %}
+</div>
+{% endblock %}

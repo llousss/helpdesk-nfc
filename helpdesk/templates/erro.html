@@ -1,0 +1,10 @@
+{% extends 'base_celular.html' %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block conteudo %}
+<section class="cel-ok cel-ok-alerta">
+  <span class="cel-ok-ic"><i class="bi bi-exclamation-lg"></i></span>
+  <h1>{{ titulo }}</h1>
+  <p>{{ texto }}</p>
+</section>
+<a class="cel-btn" href="{{ url_for('ti.chamados') if pode('chamado.ver') else url_for('publico.inicio') }}"><i class="bi bi-house"></i> {{ 'Voltar ao painel' if pode('chamado.ver') else 'Ir para o início' }}</a>
+{% endblock %}

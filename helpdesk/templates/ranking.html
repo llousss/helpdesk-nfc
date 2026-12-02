@@ -1,0 +1,104 @@
+{% extends 'base_ti.html' %}
+{% from '_macros.html' import kpi, eq_icone with context %}
+{% from '_relatorios.html' import navegacao with context %}
+{% block titulo %}Ranking{% endblock %}
+{% block cabeca %}<link href="{{ url_for('static', filename='relatorios.css') }}" rel="stylesheet">{% endblock %}
+{% block conteudo %}
+{{ navegacao('ranking') }}
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Equipamentos que mais dão problema</h1>
+    <p class="text-body-secondary mb-0">Ajuda a justificar troca ou manutenção com número, e não com impressão. Contam só chamados abertos pela etiqueta (ou ligados a um equipamento).</p>
+  </div>
+  <div class="abas" role="tablist" aria-label="Período">
+    {% for d, rot in [(30, '30 dias'), (90, '3 meses'), (180, '6 meses'), (365, '1 ano')] %}
+    <a class="aba {{ 'ativo' if dias == d }}" href="{{ url_for('ti.ranking', dias=d) }}">{{ rot }}</a>
+    {% endfor %}
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ti.ranking_exportar', formato='xlsx', dias=dias) }}"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ti.ranking_exportar', formato='csv', dias=dias) }}"><i class="bi bi-filetype-csv"></i> CSV</a>
+  </div>
+</div>
+
+<div class="kpis">
+  {{ kpi('Chamados com equipamento', total, 'no período', icone='chat-left-text') }}
+  {{ kpi('Equipamentos com chamado', com_chamado|length, 'de ' ~ linhas|length ~ ' cadastrados', icone='pc-display') }}
+  {{ kpi('Tempo parado somado', horas|duracao, 'da abertura à conclusão', icone='clock-history') }}
+</div>
+
+{% if not com_chamado %}
+<div class="card shadow-sm"><div class="card-body text-center py-5 text-body-secondary">
+  <i class="bi bi-bar-chart-line display-5 d-block mb-2"></i>
+  {% if not linhas %}
+  <b class="d-block mb-1">Nenhum equipamento cadastrado ainda</b>
+  O ranking aparece quando os equipamentos tiverem etiqueta e começarem a receber chamados.
+  <div class="mt-3"><a class="btn btn-primary" href="{{ url_for('ti.equipamentos') }}">Ir para Equipamentos</a></div>
+  {% else %}
+  <b class="d-block mb-1">Nenhum chamado ligado a equipamento neste período</b>
+  Quando alguém abrir chamado lendo o QR de uma etiqueta, o equipamento entra aqui.
+  {% endif %}
+</div></div>
+{% else %}
+<div class="grade-ranking">
+  <section class="card shadow-sm">
+    <div class="card-body">
+      <ol class="ranking">
+        {% for r in com_chamado %}
+        {% set e = r.equipamento %}
+        <li class="rk {{ 'rk-topo' if loop.index <= 3 }}">
+          <span class="rk-pos">{{ loop.index }}</span>
+          <div class="rk-eq">
+            {{ eq_icone(e.tipo) }}
+            <div>
+              <a href="{{ url_for('ti.equipamento', codigo=e.codigo) }}"><b>{{ e.nome }}</b></a>
+              <span class="text-body-secondary small">{{ e.codigo }}{% if e.setor %} · {{ e.setor }}{% endif %}{% if not e.ativo %} · desativado{% endif %}</span>
+            </div>
+          </div>
+          <div class="rk-barra">
+            <div class="barra"><span style="width: {{ (100 * r.total / maximo)|round(1) }}%"></span></div>
+            <b class="rk-num">{{ r.total }}</b>
+          </div>
+          <div class="rk-info small text-body-secondary">
+            Mais comum: <b>{{ r.problema|lower }}</b> ({{ r.problema_n }}×) · parado {{ r.horas|duracao }}{% if r.mais_um %} · {{ r.mais_um }} +1{% endif %}
+          </div>
+          <div class="rk-sinal">
+            {% if r.total >= 5 %}<span class="selo st-alerta">Avaliar troca ou manutenção</span>
+            {% elif r.total >= 3 and garantia_vencida(e.garantia) %}<span class="selo st-neutro">Fora da garantia</span>{% endif %}
+            {% for a in r.abertos %}<a class="selo st-pendente" href="{{ url_for('ti.chamados', id=a.id) }}">#{{ a.id }} aberto</a>{% endfor %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% if linhas|length > com_chamado|length %}
+      <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-check-circle"></i> {{ linhas|length - com_chamado|length }} equipamento(s) sem nenhum chamado no período.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <aside class="d-flex flex-column gap-3">
+    <section class="card shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3">Problemas mais comuns</h2>
+        {% set maior = comuns[0][1] if comuns else 1 %}
+        <ul class="comuns">
+          {% for prob, n in comuns %}
+          <li><span>{{ prob }}</span><div class="barra barra-fina"><span style="width: {{ (100 * n / maior)|round(1) }}%"></span></div><b>{{ n }}</b></li>
+          {% else %}
+          <li class="text-body-secondary">Só “Outro” até agora.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+    {% set top = com_chamado[0] %}
+    <section class="card shadow-sm cartao-destaque">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">A pergunta que isso responde</h2>
+        <p class="mb-2">“{{ top.equipamento.nome }}{% if top.equipamento.setor %} ({{ top.equipamento.setor }}){% endif %} teve <b>{{ top.total }} chamado{{ 's' if top.total > 1 }}</b> no período{% if garantia_vencida(top.equipamento.garantia) %} e está fora da garantia{% endif %}. Compensa trocar?”</p>
+        <p class="small text-body-secondary mb-0">Antes das etiquetas essa pergunta não tinha resposta, porque o chamado não dizia de qual equipamento era.</p>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

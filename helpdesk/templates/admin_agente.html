@@ -1,0 +1,130 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Agente das máquinas{% endblock %}
+{% block conteudo %}
+{% set alvo_versao = alvo.versao if alvo else None %}
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Agente das máquinas</h1>
+    <p class="text-body-secondary mb-0">Instalar nas máquinas, códigos de registro, versões do agente e o que ele coleta. {{ n_disp }} máquina(s) registrada(s).</p>
+  </div>
+  <div class="cab-acoes"><a class="btn btn-outline-secondary" href="{{ url_for('ti.dispositivos') }}"><i class="bi bi-cpu"></i> Ver dispositivos</a></div>
+</div>
+
+{% if modo == 'desligado' %}
+<div class="alert alert-warning d-flex gap-2"><i class="bi bi-pause-circle"></i><span>O agente está <b>desligado</b> neste servidor. Para as máquinas conseguirem se registrar, ponha <span class="font-monospace">AGENTE_MODO=simulacao</span> no <span class="font-monospace">.env</span> e reinicie (nesta fase o agente só lê; <span class="font-monospace">simulacao</span> continua valendo para as ações da fase 06).</span></div>
+{% endif %}
+
+{% if codigo_novo %}
+<section class="card shadow-sm mb-3 border-success" aria-live="polite">
+  <div class="card-body">
+    <h2 class="h6 fw-bold text-success"><i class="bi bi-key"></i> Código de registro gerado</h2>
+    <p class="small mb-2">Anote ou copie agora: <b>ele não aparece de novo</b> (o sistema guarda só uma impressão dele).</p>
+    <p class="codigo-registro font-monospace" data-copiar>{{ codigo_novo }}</p>
+    <p class="small fw-semibold mb-1">Na máquina, como administrador, dentro da pasta do pacote extraído:</p>
+    <pre class="comando" data-copiar>powershell -ExecutionPolicy Bypass -File .\instalar.ps1 -Servidor {{ servidor }} -ChaveServidor {{ publica }} -Codigo {{ codigo_novo }}</pre>
+  </div>
+</section>
+{% endif %}
+
+<div class="config-grade">
+<section class="card shadow-sm" id="instalar"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-download"></i> Instalar em uma máquina</h2>
+  <ol class="small ps-3 mb-3">
+    <li>Baixe o pacote da versão em uso{% if versoes %} (<a href="{{ url_for('admin.agente_baixar_pacote', versao_id=(alvo.id if alvo else versoes[0].id)) }}">agente-{{ alvo_versao or versoes[0].versao }}.zip</a>){% else %} — <b>envie a primeira versão</b> em “Versões” abaixo{% endif %} e extraia na máquina (pen drive ou pasta da rede).</li>
+    <li>Gere um código de registro (abaixo): <b>único</b> para uma máquina ou <b>de lote</b> para instalar em várias.</li>
+    <li>Rode o <span class="font-monospace">instalar.ps1</span> como administrador com o comando que aparece. Em um minuto a máquina aparece em Dispositivos.</li>
+    <li>Ligue a máquina ao equipamento (TI-xxxx) uma vez, na tela dela.</li>
+  </ol>
+  <dl class="row small mb-0">
+    <dt class="col-5">Endereço do HelpDesk</dt><dd class="col-7 font-monospace text-break">{{ servidor }}</dd>
+    <dt class="col-5">Chave do servidor</dt><dd class="col-7"><span class="font-monospace">{{ digital }}</span>
+      <span class="d-block text-body-secondary">{{ 'do .env (AGENTE_CHAVE_SERVIDOR)' if origem == 'env' else 'gerada e guardada no banco' }}; o instalador mostra a mesma impressão digital.</span></dd>
+    <dt class="col-5">Chave de publicação</dt><dd class="col-7">{% if publicacao %}<span class="font-monospace">{{ digital_publicacao }}</span>{% else %}<span class="text-danger">não definida</span> <span class="d-block text-body-secondary">sem ela nenhuma versão é aceita (AGENTE_CHAVE_PUBLICACAO, docs/agente.md)</span>{% endif %}</dd>
+  </dl>
+  <details class="small mt-2"><summary>Chave pública do servidor (texto)</summary><pre class="comando" data-copiar>{{ publica }}</pre></details>
+</div></section>
+
+<section class="card shadow-sm" id="codigos"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-key"></i> Códigos de registro</h2>
+  <form method="post" action="{{ url_for('admin.agente_gerar_codigo') }}" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="col-12 col-sm-4"><label class="form-label small fw-semibold mb-1" for="c-tipo">Tipo</label>
+      <select id="c-tipo" name="tipo" class="form-select form-select-sm"><option value="unico">Uma máquina (24 h)</option><option value="lote">Lote (várias máquinas)</option></select></div>
+    <div class="col-12 col-sm-5"><label class="form-label small fw-semibold mb-1" for="c-rot">Para quê <span class="fw-normal text-body-secondary">(opcional)</span></label>
+      <input id="c-rot" name="rotulo" class="form-control form-control-sm" maxlength="80" placeholder="Ex.: notebooks do Comercial"></div>
+    <div class="col-6 col-sm-3"><label class="form-label small fw-semibold mb-1" for="c-usos">Máquinas (lote)</label>
+      <input id="c-usos" name="usos_max" type="number" min="1" max="500" value="40" class="form-control form-control-sm"></div>
+    <div class="col-6 col-sm-4"><label class="form-label small fw-semibold mb-1" for="c-val">Vale por (horas)</label>
+      <input id="c-val" name="validade_horas" type="number" min="1" max="720" placeholder="24 / 168" class="form-control form-control-sm"></div>
+    <div class="col-12 col-sm-8"><button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Gerar código</button>
+      <span class="small text-body-secondary ms-1">pede sua senha e o código do app</span></div>
+  </form>
+  {% if registros %}
+  <ul class="lista-simples small">
+    {% for r in registros %}
+    <li><span class="flex-grow-1"><span class="font-monospace">…{{ r.final }}</span> · {{ 'lote' if r.tipo == 'lote' else 'uma máquina' }}{% if r.rotulo %} · {{ r.rotulo }}{% endif %}
+      <span class="text-body-secondary">· {{ r.usos }}/{{ r.usos_max }} usado(s) · vale até {{ r.expira_em|quando }} · por {{ r.criado_por or '—' }}</span></span>
+      <span class="selo {{ {'valendo': 'st-ok', 'usado': 'st-neutro', 'vencido': 'st-neutro', 'revogado': 'st-alerta'}[r.situacao] }}">{{ r.situacao }}</span>
+      {% if r.situacao == 'valendo' %}<form method="post" action="{{ url_for('admin.agente_revogar_codigo', registro_id=r.id) }}" data-confirmar="Revogar este código? Máquinas já registradas continuam funcionando.">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-link text-danger p-0 ms-2">revogar</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="small text-body-secondary mb-0">Nenhum código gerado ainda.</p>{% endif %}
+</div></section>
+
+<section class="card shadow-sm" id="versoes"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-box-seam"></i> Versões do agente</h2>
+  <p class="small text-body-secondary">Gere o pacote com <span class="font-monospace">agente\build.ps1</span> e assine no seu computador com <span class="font-monospace">assinar_versao.py</span> (a chave de publicação nunca vem para o servidor). Pacote sem assinatura válida é recusado aqui e nas máquinas.</p>
+  <form method="post" action="{{ url_for('admin.agente_enviar_versao') }}" enctype="multipart/form-data" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="col-12 col-md-6"><label class="form-label small fw-semibold mb-1" for="v-zip">Pacote (.zip)</label><input id="v-zip" type="file" name="pacote" accept=".zip" class="form-control form-control-sm" required></div>
+    <div class="col-12 col-md-6"><label class="form-label small fw-semibold mb-1" for="v-sig">Assinatura (.assinatura.json)</label><input id="v-sig" type="file" name="assinatura" accept=".json" class="form-control form-control-sm" required></div>
+    <div class="col-12 col-md-9"><label class="form-label small fw-semibold mb-1" for="v-notas">O que mudou <span class="fw-normal text-body-secondary">(opcional)</span></label><input id="v-notas" name="notas" maxlength="300" class="form-control form-control-sm"></div>
+    <div class="col-12 col-md-3"><button class="btn btn-sm btn-primary w-100" {{ 'disabled' if not publicacao }}><i class="bi bi-upload"></i> Enviar</button></div>
+  </form>
+  {% if versoes %}
+  <ul class="lista-simples small">
+    {% for v in versoes %}
+    <li><span class="flex-grow-1"><b class="font-monospace">{{ v.versao }}</b>{% if v.alvo %} <span class="selo st-ok">distribuindo</span>{% endif %}{% if v.retirada_em %} <span class="selo st-neutro">retirada</span>{% endif %}
+      <span class="text-body-secondary">· {{ v.tamanho|tamanho }} · {{ v.enviada_em|quando }} por {{ v.enviada_por or '—' }}{% if v.notas %} · {{ v.notas }}{% endif %}</span>
+      <span class="d-block font-monospace text-body-tertiary text-break">sha256 {{ v.sha256 }}</span></span>
+      {% if not v.retirada_em %}
+      <span class="d-flex gap-1 flex-wrap">
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.agente_baixar_pacote', versao_id=v.id) }}" title="Baixar o pacote"><i class="bi bi-download"></i></a>
+        {% if not v.alvo %}
+        <form method="post" action="{{ url_for('admin.agente_versao_acao', versao_id=v.id, acao='distribuir') }}" data-confirmar="Distribuir a versão {{ v.versao }} para todas as máquinas? Cada uma volta sozinha para a anterior se a nova não responder em 15 minutos.">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-primary">Distribuir</button></form>
+        <form method="post" action="{{ url_for('admin.agente_versao_acao', versao_id=v.id, acao='retirar') }}" data-confirmar="Retirar a versão {{ v.versao }}?">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Retirar</button></form>
+        {% else %}
+        <form method="post" action="{{ url_for('admin.agente_versao_acao', versao_id=v.id, acao='parar') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">Parar distribuição</button></form>
+        {% endif %}
+      </span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="small text-body-secondary mb-0">Nenhuma versão enviada ainda.</p>{% endif %}
+  {% if por_versao %}<p class="small mt-2 mb-0"><b>Instaladas agora:</b> {% for p in por_versao %}<span class="font-monospace">{{ p.versao }}</span> em {{ p.n }} máquina(s){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+</div></section>
+
+<section class="card shadow-sm" id="coleta"><div class="card-body">
+  <h2 class="h6 fw-bold"><i class="bi bi-sliders"></i> Coleta e alertas</h2>
+  <form method="post" action="{{ url_for('admin.agente_config') }}" class="row g-2">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="a-usr" name="coletar_usuario" value="1" {{ 'checked' if cfg.coletar_usuario }}>
+      <label class="form-check-label small" for="a-usr">Mostrar o <b>usuário do Windows conectado</b> (dado pessoal: o aviso aos colaboradores muda junto)</label></div></div>
+    <div class="col-6"><label class="form-label small fw-semibold mb-1" for="a-inv">Inventário completo a cada (min)</label><input id="a-inv" name="intervalo_inventario_min" type="number" min="30" max="1440" value="{{ cfg.intervalo_inventario_min }}" class="form-control form-control-sm"></div>
+    <div class="col-6"><label class="form-label small fw-semibold mb-1" for="a-disco">Disco quase cheio abaixo de (%)</label><input id="a-disco" name="disco_min_pct" type="number" min="1" max="50" value="{{ cfg.disco_min_pct }}" class="form-control form-control-sm"></div>
+    <div class="col-6"><label class="form-label small fw-semibold mb-1" for="a-off">Sem contato há mais de (dias)</label><input id="a-off" name="offline_dias" type="number" min="1" max="90" value="{{ cfg.offline_dias }}" class="form-control form-control-sm"></div>
+    <div class="col-6"><label class="form-label small fw-semibold mb-1" for="a-av">Antivírus desatualizado após (dias)</label><input id="a-av" name="antivirus_dias" type="number" min="1" max="30" value="{{ cfg.antivirus_dias }}" class="form-control form-control-sm"></div>
+    <div class="col-12"><p class="small fw-semibold mb-1 mt-1">Abrir chamado sozinho (um só por alerta; ele não se repete enquanto o alerta estiver aberto)</p>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="a-cd" name="chamado_disco" value="1" {{ 'checked' if cfg.chamado_disco }}><label class="form-check-label small" for="a-cd">Disco quase cheio</label></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="a-cs" name="chamado_smart" value="1" {{ 'checked' if cfg.chamado_smart }}><label class="form-check-label small" for="a-cs">Disco com aviso de defeito (SMART)</label></div></div>
+    <div class="col-12"><button class="btn btn-sm btn-primary">Salvar</button> <a class="small ms-2" href="{{ url_for('admin.config_historico', secao='agente') }}">histórico</a></div>
+  </form>
+</div></section>
+</div>
+{% endblock %}

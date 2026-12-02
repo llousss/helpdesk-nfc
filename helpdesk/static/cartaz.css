@@ -1,0 +1,107 @@
+/* Cartaz A4 para os setores (fase 08). Folha em pé, unidades em mm/pt, pensado para preto e branco:
+   texto quase preto sobre branco, bordas pretas, nada que dependa de cor para ser entendido. */
+
+.pg-cartaz { background: #e9ecef; }
+
+/* ---------- barra de opções (só na tela) ---------- */
+.cz-barra { max-width: 210mm; margin: 20px auto 16px; padding: 0 16px; }
+.cz-barra-topo { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 12px; }
+.cz-barra-topo p { font-size: 14px; max-width: 560px; }
+.cz-barra-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.cz-opcoes { display: grid; grid-template-columns: 1fr 1.4fr 9rem auto; gap: 10px; align-items: end; background: #fff;
+  border: 1px solid #dee2e6; border-radius: 10px; padding: 12px; }
+.cz-opcoes .form-label { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+@media screen and (max-width: 760px) {
+  .cz-opcoes { grid-template-columns: 1fr; }
+}
+
+/* ---------- a folha ---------- */
+.cz-folha {
+  --tinta: #0d1117;
+  --cinza: #3b4350;
+  --linha: #0d1117;
+  --suave: #f2f4f7;
+  --qr: 60mm;
+  box-sizing: border-box; width: 210mm; height: 297mm; margin: 0 auto 40px; padding: 10mm 11mm;
+  background: #fff; color: var(--tinta); box-shadow: 0 6px 18px rgba(16, 24, 40, .12);
+  display: flex; flex-direction: column; gap: 3mm;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 11.5pt; line-height: 1.32;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.cz-folha.qr-m { --qr: 46mm; }
+.cz-folha p, .cz-folha h2, .cz-folha h3, .cz-folha ul, .cz-folha ol, .cz-folha figure { margin: 0; }
+.cz-folha b { font-weight: 700; }
+
+/* topo: logo + título grande */
+.cz-topo { display: grid; grid-template-columns: 28mm 1fr; gap: 6mm; align-items: center; padding-bottom: 3mm;
+  border-bottom: 1.2mm solid var(--linha); }
+.cz-logo { width: 28mm; height: auto; max-height: 28mm; object-fit: contain; }
+.cz-selo { display: inline-block; font-size: 11pt; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  border: .5mm solid var(--linha); border-radius: 99mm; padding: .5mm 3.5mm; margin-bottom: 1.5mm;
+  max-width: 100%; overflow-wrap: anywhere; }
+.cz-titulo { font-size: 28pt; line-height: 1.04; font-weight: 800; letter-spacing: -.01em; }
+.cz-sub { font-size: 12.5pt; color: var(--cinza); margin-top: 1.2mm; }
+
+.cz-jeitos { font-size: 14pt; font-weight: 800; }
+
+/* os três jeitos */
+.cz-passos { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 2.5mm; }
+.cz-passo { display: grid; grid-template-columns: 11mm 19mm 1fr; gap: 4mm; align-items: start;
+  border: .5mm solid var(--linha); border-radius: 4mm; padding: 3mm 4.5mm;
+  break-inside: avoid; page-break-inside: avoid; }
+.cz-passo-qr { grid-template-columns: 11mm 19mm 1fr var(--qr); align-items: start; border-width: .9mm; }
+.cz-num { display: grid; place-items: center; width: 11mm; height: 11mm; border-radius: 50%; background: var(--tinta);
+  color: #fff; font-size: 17pt; font-weight: 800; line-height: 1; }
+.cz-picto { position: relative; display: grid; place-items: center; width: 19mm; height: 19mm; border-radius: 4mm;
+  background: var(--suave); border: .3mm solid #c3c9d2; font-size: 13mm; line-height: 1; }
+.cz-picto .bi::before { vertical-align: 0; }
+.cz-picto-mini { position: absolute; right: -2.5mm; bottom: -2.5mm; font-size: 7.5mm; background: #fff; border-radius: 2mm;
+  border: .4mm solid var(--linha); padding: .6mm; line-height: 1; }
+.cz-passo-qr .cz-num, .cz-passo-qr .cz-picto { align-self: start; }
+.cz-texto { display: flex; flex-direction: column; gap: 1.4mm; min-width: 0; }
+.cz-passo-qr .cz-texto { padding-top: 1mm; }
+.cz-texto h3 { font-size: 15pt; font-weight: 800; line-height: 1.15; }
+.cz-dica { font-size: 10.5pt; color: var(--cinza); }
+.cz-endereco { font-family: Consolas, "Cascadia Mono", "Courier New", monospace; font-size: 19pt; font-weight: 700;
+  letter-spacing: .01em; border: .5mm dashed var(--linha); border-radius: 2.5mm; padding: 1.5mm 3.5mm;
+  align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; }
+
+.cz-qr { display: flex; flex-direction: column; align-items: center; gap: 1.5mm; }
+.cz-qr svg { display: block; width: var(--qr); height: var(--qr); padding: 2.5mm; box-sizing: border-box;
+  border: .5mm solid var(--linha); border-radius: 2mm; background: #fff; shape-rendering: crispEdges; }
+.cz-qr figcaption { white-space: nowrap; font-size: 10pt; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+
+/* depois de abrir */
+.cz-depois { background: var(--suave); border-radius: 4mm; padding: 3mm 5mm; border-left: 1.6mm solid var(--linha);
+  break-inside: avoid; page-break-inside: avoid; }
+.cz-depois h3 { font-size: 14.5pt; font-weight: 800; margin-bottom: 2mm; }
+.cz-depois ul { list-style: none; padding: 0; display: grid; gap: 1.5mm; font-size: 11pt; }
+.cz-depois li { display: grid; grid-template-columns: 8mm 1fr; gap: 2.5mm; align-items: start; }
+.cz-depois li .bi { font-size: 6mm; line-height: 1; text-align: center; }
+
+/* rodapé */
+.cz-rodape { margin-top: auto; border-top: .4mm solid var(--linha); padding-top: 2.5mm; display: flex; justify-content: space-between;
+  align-items: flex-end; gap: 4mm; }
+.cz-contato { display: grid; grid-template-columns: 7mm 1fr; gap: 2mm; align-items: start; font-size: 12pt; }
+.cz-contato .bi { font-size: 5.5mm; line-height: 1.1; }
+.cz-contato b { overflow-wrap: anywhere; }
+.cz-assina { font-size: 9pt; color: var(--cinza); text-align: right; white-space: nowrap; }
+
+/* celular: a folha vira coluna (só na tela; a impressão continua A4) */
+@media screen and (max-width: 860px) {
+  .cz-folha { width: auto; height: auto; margin: 0 16px 24px; padding: 16px; }
+  .cz-topo { grid-template-columns: 1fr; }
+  .cz-passo, .cz-passo-qr { grid-template-columns: 11mm 1fr; }
+  .cz-picto { display: none; }
+  .cz-qr { grid-column: 1 / -1; }
+  .cz-titulo { font-size: 24pt; }
+}
+
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  html, body, .pg-cartaz { background: #fff !important; }
+  .nao-imprimir { display: none !important; }
+  /* 297 - 2 x 10 mm de margem da página: uma folha só, nada para a segunda página */
+  .cz-folha { width: auto; height: 276mm; margin: 0; padding: 0 1mm; box-shadow: none; }
+}

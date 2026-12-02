@@ -1,0 +1,162 @@
+{% extends 'base_ti.html' %}
+{% from '_macros.html' import kpi with context %}
+{% block titulo %}{% if d.resumo.nao_atribuidos %}({{ d.resumo.nao_atribuidos }}) {% endif %}Fila{% endblock %}
+{% block conteudo %}
+{% set r = d.resumo %}
+<div class="fila" data-fila data-eventos-url="{{ url_for('ti.eventos') }}" data-parcial-url="{{ url_for('ti.chamados') }}?{{ consulta_atual }}{{ '&' if consulta_atual }}parcial=1{% if request.args.get('page') %}&page={{ request.args.get('page')|int }}{% endif %}" data-massa-url="{{ url_for('ti.massa') }}" data-csrf="{{ csrf_token() }}" data-status-url="{{ url_for('ti.mudar_status', id=0) }}" data-assumir-url="{{ url_for('ti.assumir', chamado_id=0) }}">
+
+<div class="kpis kpis-fila">
+  <a class="kpi-link" href="{{ url_for('ti.chamados') }}">{{ kpi('Abertos', r.abertos, 'na fila agora', icone='inbox') }}</a>
+  <a class="kpi-link" href="{{ url_for('ti.chamados', visao='nao_atribuidos') }}">{{ kpi('Sem responsável', r.nao_atribuidos, 'tecla a assume' if r.nao_atribuidos else 'todos com alguém', 'kpi-alerta' if r.nao_atribuidos else 'kpi-ok', 'person-dash') }}</a>
+  <a class="kpi-link" href="{{ url_for('ti.chamados') }}">{{ kpi('Perto de estourar', r.risco, 'falta ¼ do prazo ou menos', 'kpi-alerta' if r.risco else 'kpi-ok', 'hourglass-bottom') }}</a>
+  <a class="kpi-link" href="{{ url_for('ti.chamados', visao='atrasados') }}">{{ kpi('Fora do prazo', r.estourados, 'SLA estourado' if r.estourados else 'nenhum atrasado', 'kpi-erro' if r.estourados else 'kpi-ok', 'alarm') }}</a>
+</div>
+
+<div class="card shadow-sm fila-card">
+  <div class="fila-topo">
+    <nav class="visoes" aria-label="Visões da fila">
+      {% for chave, v in VISOES.items() %}
+      <a href="{{ url_for('ti.chamados') }}?{{ fila.consulta(f, visao=chave, page=None) }}" class="visao {{ 'ativo' if f.visao == chave }}" {{ 'aria-current=page' if f.visao == chave }} data-visao="{{ chave }}"><i class="bi bi-{{ v[1] }}"></i> {{ v[0] }}{% if d.contagens[chave] is not none %} <span class="cont">{{ d.contagens[chave] }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <div class="fila-ferramentas">
+      <div class="btn-group btn-group-sm" role="group" aria-label="Modo de ver">
+        <a class="btn btn-outline-secondary {{ 'active' if f.modo == 'lista' }}" href="{{ url_for('ti.chamados') }}?{{ fila.consulta(f, modo='lista') }}" title="Lista"><i class="bi bi-list-ul"></i><span class="d-none d-md-inline"> Lista</span></a>
+        <a class="btn btn-outline-secondary {{ 'active' if f.modo == 'quadro' }}" href="{{ url_for('ti.chamados') }}?{{ fila.consulta(f, modo='quadro') }}" title="Quadro por situação (arrastar)"><i class="bi bi-kanban"></i><span class="d-none d-md-inline"> Quadro</span></a>
+      </div>
+      {% if pode('relatorio.operacional') %}<details class="exportar">
+        <summary class="btn btn-sm btn-outline-secondary" title="Baixar esta lista (mesmos filtros) como planilha"><i class="bi bi-download"></i><span class="d-none d-md-inline"> Planilha</span></summary>
+        <div class="exportar-menu"><a href="{{ url_for('ti.chamados_exportar', formato='xlsx') }}?{{ consulta_atual }}">Excel (.xlsx)</a><a href="{{ url_for('ti.chamados_exportar', formato='csv') }}?{{ consulta_atual }}">CSV</a></div>
+      </details>{% endif %}
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-som aria-pressed="false" title="Som quando chega chamado novo"><i class="bi bi-bell-slash"></i><span class="d-none d-md-inline"> Som</span></button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-abrir-dialogo="dlg-atalhos" title="Atalhos de teclado (?)"><i class="bi bi-keyboard"></i></button>
+      <span class="ao-vivo" data-ao-vivo title="Atualização ao vivo"><span class="ponto"></span><span class="d-none d-lg-inline">ao vivo</span></span>
+    </div>
+  </div>
+
+  <form class="fila-filtros" method="get" action="{{ url_for('ti.chamados') }}" role="search">
+    {% if f.visao != fila.PADRAO %}<input type="hidden" name="visao" value="{{ f.visao }}">{% endif %}
+    {% if f.modo == 'quadro' %}<input type="hidden" name="modo" value="quadro">{% endif %}
+    <div class="input-group input-group-sm busca">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input type="search" name="q" id="busca" class="form-control" value="{{ f.q }}" placeholder="Buscar em título, descrição, conversa, solução, nº, pessoa…  ( / )" aria-label="Buscar chamados" aria-keyshortcuts="/">
+    </div>
+    <details class="filtros-mais" {{ 'open' if fila.filtrando(f) and not f.q }}>
+      <summary class="btn btn-sm btn-outline-secondary"><i class="bi bi-funnel"></i> Filtros{% set n_f = [f.status, f.prioridade, f.categoria, f.setor, f.equip, f.tecnico, f.grupo, f.de_txt, f.ate_txt]|select|list|length %}{% if n_f %} <span class="badge text-bg-primary">{{ n_f }}</span>{% endif %}</summary>
+      <div class="filtros-grade">
+        <fieldset><legend>Situação</legend>
+          {% for s in ['Pendente', 'Em Andamento', 'Aguardando Colaborador', 'Concluído'] %}
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="status" value="{{ s }}" {{ 'checked' if s in f.status }}> {{ s }}</label>
+          {% endfor %}
+        </fieldset>
+        <fieldset><legend>Prioridade</legend>
+          {% for k, rot in NOMES_PRIORIDADE.items() %}
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="prioridade" value="{{ k }}" {{ 'checked' if k in f.prioridade }}> {{ rot }}</label>
+          {% endfor %}
+        </fieldset>
+        <div class="filtros-campos">
+          <label>Categoria<select class="form-select form-select-sm" name="categoria"><option value="">Todas</option>{% for cat in CATEGORIAS %}<option value="{{ cat.chave }}" {{ 'selected' if f.categoria == cat.chave }}>{{ cat.rotulo }}</option>{% endfor %}</select></label>
+          <label>Setor<select class="form-select form-select-sm" name="setor"><option value="">Todos</option>{% for s in setores %}<option {{ 'selected' if f.setor == s }}>{{ s }}</option>{% endfor %}</select></label>
+          <label>Técnico<select class="form-select form-select-sm" name="tecnico"><option value="">Qualquer</option><option value="_nenhum" {{ 'selected' if f.tecnico == '_nenhum' }}>Sem responsável</option>{% for t in equipe %}<option value="{{ t.login }}" {{ 'selected' if f.tecnico == t.login }}>{{ t.nome }}</option>{% endfor %}</select></label>
+          {% if grupos %}<label>Grupo<select class="form-select form-select-sm" name="grupo"><option value="">Qualquer</option><option value="_nenhum" {{ 'selected' if f.grupo == '_nenhum' }}>Sem grupo</option>{% for g in grupos %}<option value="{{ g.id }}" {{ 'selected' if f.grupo == g.id }}>{{ g.nome }}</option>{% endfor %}</select></label>{% endif %}
+          <label>Equipamento<input class="form-control form-control-sm" name="equip" value="{{ f.equip }}" placeholder="TI-0042"></label>
+          <label>Aberto de<input class="form-control form-control-sm" type="date" name="de" value="{{ f.de_txt }}"></label>
+          <label>até<input class="form-control form-control-sm" type="date" name="ate" value="{{ f.ate_txt }}"></label>
+        </div>
+        <div class="filtros-botoes">
+          <button class="btn btn-sm btn-primary" type="submit">Aplicar</button>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ti.chamados', visao=f.visao if f.visao != fila.PADRAO else None) }}">Limpar</a>
+        </div>
+      </div>
+    </details>
+    {% if pode('filtro.salvar') %}
+    <details class="acao-pop">
+      <summary class="btn btn-sm btn-outline-secondary" title="Guardar estes filtros com um nome"><i class="bi bi-bookmark-plus"></i><span class="d-none d-md-inline"> Salvar filtro</span></summary>
+      <div class="acao-pop-corpo inv-pop">
+        <label class="form-label small fw-semibold" for="nome-filtro">Nome do filtro</label>
+        <input class="form-control form-control-sm" id="nome-filtro" name="nome" form="form-filtro" required minlength="2" maxlength="40" placeholder="Ex.: Impressoras do armazém">
+        <button class="btn btn-sm btn-primary w-100 mt-2" form="form-filtro">Salvar</button>
+      </div>
+    </details>
+    {% endif %}
+  </form>
+  {% if pode('filtro.salvar') %}<form id="form-filtro" method="post" action="{{ url_for('ti.filtro_salvar') }}" data-filtro-salvar hidden><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="consulta" value="{{ consulta_atual }}"></form>{% endif %}
+
+  {% if filtros_salvos or f.equip or f.incidente %}
+  <div class="chips">
+    {% for fs in filtros_salvos %}
+    <span class="chip {{ 'ativo' if fs.consulta == consulta_atual }}"><a href="{{ url_for('ti.chamados') }}?{{ fs.consulta }}"><i class="bi bi-bookmark"></i> {{ fs.nome }}</a>
+      <form method="post" action="{{ url_for('ti.filtro_excluir', filtro_id=fs.id) }}" data-confirmar="Apagar o filtro “{{ fs.nome }}”?"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="chip-x" aria-label="Apagar o filtro {{ fs.nome }}"><i class="bi bi-x"></i></button></form></span>
+    {% endfor %}
+    {% if f.equip %}<span class="chip ativo"><i class="bi bi-pc-display"></i> {{ eq_filtro.nome if eq_filtro else f.equip }} ({{ f.equip }}) <a class="chip-x" href="{{ url_for('ti.chamados') }}?{{ fila.consulta(f, equip='') }}" aria-label="Tirar filtro do equipamento"><i class="bi bi-x"></i></a></span>{% endif %}
+    {% if f.incidente %}<span class="chip ativo"><i class="bi bi-megaphone"></i> Incidente #{{ f.incidente }} <a class="chip-x" href="{{ url_for('ti.chamados') }}?{{ fila.consulta(f, incidente='') }}" aria-label="Tirar filtro do incidente"><i class="bi bi-x"></i></a></span>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="novidades" data-novidades hidden role="status" aria-live="polite"></div>
+  <div data-fila-conteudo>{% include '_fila_conteudo.html' %}</div>
+</div>
+
+{# Barra das ações em massa: aparece quando há chamados marcados (caixas da lista ou tecla x). #}
+<form id="form-massa" class="massa" method="post" action="{{ url_for('ti.massa') }}" data-massa hidden>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="volta" value="{{ request.full_path }}">
+  <span class="massa-n"><b data-massa-n>0</b> marcado(s)</span>
+  <select class="form-select form-select-sm" name="acao" data-massa-acao aria-label="Ação">
+    {% if pode('chamado.assumir') %}<option value="assumir">Assumir (ficam comigo)</option>{% endif %}
+    {% if pode('chamado.atribuir') %}<option value="atribuir">Atribuir a…</option>{% endif %}
+    {% if pode('chamado.atribuir') and grupos %}<option value="grupo">Mudar grupo…</option>{% endif %}
+    {% if pode('chamado.status') %}<option value="status">Mudar situação…</option>{% endif %}
+    {% if pode('chamado.prioridade') %}<option value="prioridade">Mudar prioridade…</option>{% endif %}
+    {% if pode('chamado.mesclar') %}<option value="mesclar">Juntar duplicados…</option>{% endif %}
+    {% if pode('aviso.publicar') %}<option value="incidente">Ligar a incidente…</option>{% endif %}
+  </select>
+  <select class="form-select form-select-sm" name="responsavel" data-massa-campo="atribuir" aria-label="Técnico"><option value="">— ninguém —</option>{% for t in equipe %}<option value="{{ t.login }}">{{ t.nome }}</option>{% endfor %}</select>
+  {% if grupos %}<select class="form-select form-select-sm" name="grupo_id" data-massa-campo="grupo" aria-label="Grupo"><option value="">— nenhum —</option>{% for g in grupos %}<option value="{{ g.id }}">{{ g.nome }}</option>{% endfor %}</select>{% endif %}
+  <select class="form-select form-select-sm" name="status" data-massa-campo="status" aria-label="Situação">{% for s in ['Em Andamento', 'Aguardando Colaborador', 'Pendente', 'Concluído'] %}<option>{{ s }}</option>{% endfor %}</select>
+  <input class="form-control form-control-sm" name="solucao" data-massa-campo="concluir" maxlength="1000" placeholder="Solução (vai para todos){{ '' if regras_conc.solucao_obrigatoria else ' — opcional' }}" aria-label="Solução">
+  <select class="form-select form-select-sm" name="causa" data-massa-campo="concluir" aria-label="Causa"><option value="">Causa{{ '' if regras_conc.causa_obrigatoria else ' (opcional)' }}</option>{% for c in causas %}<option>{{ c }}</option>{% endfor %}</select>
+  <select class="form-select form-select-sm" name="prioridade" data-massa-campo="prioridade" aria-label="Prioridade">{% for k, rot in NOMES_PRIORIDADE.items() %}<option value="{{ k }}">{{ rot }}</option>{% endfor %}</select>
+  <select class="form-select form-select-sm" name="principal" data-massa-campo="mesclar" data-massa-principal aria-label="Chamado principal"></select>
+  <select class="form-select form-select-sm" name="aviso_id" data-massa-campo="incidente" aria-label="Incidente"><option value="">— desligar —</option>{% for a in incidentes %}<option value="{{ a.id }}">{{ a.titulo }}</option>{% endfor %}</select>
+  <button class="btn btn-sm btn-primary" type="submit">Aplicar</button>
+  <button class="btn btn-sm btn-link text-body-secondary" type="button" data-massa-limpar>Desmarcar</button>
+</form>
+
+<dialog id="dlg-atalhos" class="dialogo" aria-labelledby="tit-atalhos">
+  <h2 class="h5" id="tit-atalhos"><i class="bi bi-keyboard"></i> Atalhos de teclado</h2>
+  <dl class="atalhos">
+    <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>próximo / anterior</dd>
+    <dt><kbd>Enter</kbd> ou <kbd>o</kbd></dt><dd>abrir o chamado</dd>
+    <dt><kbd>x</kbd></dt><dd>marcar / desmarcar (ações em massa)</dd>
+    <dt><kbd>a</kbd></dt><dd>assumir (o chamado fica com você)</dd>
+    <dt><kbd>/</kbd></dt><dd>buscar</dd>
+    <dt><kbd>g</kbd> depois <kbd>m</kbd> / <kbd>n</kbd> / <kbd>t</kbd> / <kbd>q</kbd></dt><dd>Meus / Não atribuídos / Todos / Quadro</dd>
+    <dt>No chamado: <kbd>r</kbd> <kbd>n</kbd></dt><dd>responder / nota interna</dd>
+    <dt>No chamado: <kbd>c</kbd> <kbd>m</kbd> <kbd>a</kbd></dt><dd>concluir / juntar a outro / assumir</dd>
+    <dt>No chamado: <kbd>j</kbd> <kbd>k</kbd> <kbd>u</kbd></dt><dd>próximo / anterior da fila / voltar para a fila</dd>
+    <dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>enviar o que está escrevendo</dd>
+    <dt><kbd>?</kbd></dt><dd>esta lista</dd>
+  </dl>
+  <form method="dialog"><button class="btn btn-primary">Fechar</button></form>
+</dialog>
+
+{# Concluir pelo quadro (arrastar para Concluído): pede a solução e a causa como no chamado. #}
+<dialog id="dlg-concluir" class="dialogo" aria-labelledby="tit-concluir">
+  <form method="post" data-concluir-quadro>
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="status" value="Concluído">
+    <h2 class="h5" id="tit-concluir">Concluir chamado <span data-concluir-n></span></h2>
+    <label class="form-label fw-semibold" for="q-solucao">O que foi feito?{% if not regras_conc.solucao_obrigatoria %} <span class="text-body-secondary fw-normal">(opcional)</span>{% endif %}</label>
+    <textarea class="form-control" id="q-solucao" name="solucao" rows="3" maxlength="1000" {{ 'required minlength=3' if regras_conc.solucao_obrigatoria }}></textarea>
+    <label class="form-label fw-semibold mt-2" for="q-causa">Causa{% if not regras_conc.causa_obrigatoria %} <span class="text-body-secondary fw-normal">(opcional)</span>{% endif %}</label>
+    <select class="form-select" id="q-causa" name="causa" {{ 'required' if regras_conc.causa_obrigatoria }}><option value="">—</option>{% for c in causas %}<option>{{ c }}</option>{% endfor %}</select>
+    <div class="d-flex gap-2 justify-content-end mt-3">
+      <button class="btn btn-outline-secondary" value="cancelar" formmethod="dialog" formnovalidate>Cancelar</button>
+      <button class="btn btn-success" type="submit"><i class="bi bi-check2-circle"></i> Concluir</button>
+    </div>
+  </form>
+</dialog>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='console.js') }}"></script>{% endblock %}

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+{% include '_head.html' %}
+<title>{% block titulo %}{% endblock %} · HelpDesk TI</title>
+{% block cabeca %}{% endblock %}
+</head>
+<body class="ti-body">
+{% set ep = request.endpoint %}
+<nav class="navbar navbar-dark bg-dark shadow ti-nav" data-bs-theme="dark">
+  <div class="container-fluid px-3 px-lg-4 ti-nav-in">
+    <a class="navbar-brand d-flex align-items-center" href="{{ url_for('ti.chamados') if pode('chamado.ver') else url_for('publico.inicio') }}">
+      <img src="{{ url_for('static', filename='icone.svg') }}" alt="Logo" height="30" class="d-inline-block me-2 bg-white rounded p-1">
+      <span class="d-none d-sm-inline">Central de Chamados TI</span>
+    </a>
+    <div class="ti-menu" role="navigation" aria-label="Seções">
+      {% if pode('chamado.ver') %}<a href="{{ url_for('ti.chamados') }}" class="{{ 'ativo' if ep == 'ti.chamados' }}"><i class="bi bi-chat-left-text"></i><span>Chamados</span></a>{% endif %}
+      {% if pode('equipamento.ver') %}<a href="{{ url_for('ti.equipamentos') }}" class="{{ 'ativo' if ep and ep.startswith('ti.equipamento') }}"><i class="bi bi-pc-display"></i><span>Equipamentos</span></a>{% endif %}
+      {% if pode('agente.ver') %}<a href="{{ url_for('ti.dispositivos') }}" class="{{ 'ativo' if ep and ep.startswith('ti.dispositivo') }}"><i class="bi bi-cpu"></i><span>Dispositivos</span></a>{% endif %}
+      {% if pode('suprimento.ver') %}<a href="{{ url_for('ti.suprimentos') }}" class="{{ 'ativo' if ep == 'ti.suprimentos' }}"><i class="bi bi-droplet-half"></i><span>Suprimentos</span></a>{% endif %}
+      {% if pode('relatorio.operacional') %}<a href="{{ url_for('ti.relatorios') }}" class="{{ 'ativo' if ep and (ep.startswith('ti.relatorios') or ep == 'ti.ranking') }}"><i class="bi bi-bar-chart-line"></i><span>Relatórios</span></a>{% endif %}
+      {% if pode('aviso.publicar') %}<a href="{{ url_for('ti.avisos') }}" class="{{ 'ativo' if ep == 'ti.avisos' }}"><i class="bi bi-megaphone"></i><span>Incidentes</span></a>{% endif %}
+      {% if pode('conhecimento.editar') %}<a href="{{ url_for('ti.conhecimento_lista') }}" class="{{ 'ativo' if ep and (ep.startswith('ti.artigo') or ep == 'ti.conhecimento_lista') }}"><i class="bi bi-journal-text"></i><span>Ajuda</span></a>{% endif %}
+      {% if pode('macro.editar') %}<a href="{{ url_for('ti.respostas') }}" class="{{ 'ativo' if ep == 'ti.respostas' }}"><i class="bi bi-lightning-charge"></i><span>Respostas</span></a>{% endif %}
+    </div>
+    <div class="ti-usuario ms-auto">
+      {% if pode('equipe.gerenciar') or pode('config.gerenciar') %}
+      {% set na_admin = ep and (ep.startswith('admin.equipe') or ep.startswith('admin.config') or ep.startswith('admin.regras') or ep.startswith('admin.grupos') or ep.startswith('admin.auditoria') or ep.startswith('admin.saude') or ep.startswith('admin.privacidade') or ep.startswith('admin.acoes') or ep.startswith('admin.agente')) %}
+      <details class="ti-admin">
+        <summary class="{{ 'ativo' if na_admin }}" aria-label="Administração"><i class="bi bi-gear"></i><span class="d-none d-lg-inline"> Admin</span></summary>
+        <nav class="ti-admin-menu" aria-label="Administração">
+        {% if pode('equipe.gerenciar') %}<a href="{{ url_for('admin.equipe') }}" class="{{ 'ativo' if ep == 'admin.equipe' }}"><i class="bi bi-people"></i><span>Equipe</span></a>{% endif %}
+        {% if pode('equipe.gerenciar') %}<a href="{{ url_for('admin.grupos') }}" class="{{ 'ativo' if ep and ep.startswith('admin.grupos') }}"><i class="bi bi-diagram-3"></i><span>Grupos e filas</span></a>{% endif %}
+        {% if pode('config.gerenciar') %}<a href="{{ url_for('admin.configuracoes') }}" class="{{ 'ativo' if ep in ('admin.configuracoes', 'admin.regras') }}"><i class="bi bi-sliders"></i><span>Configurações</span></a>{% endif %}
+        {% if pode('agente.gerenciar') %}<a href="{{ url_for('admin.agente') }}" class="{{ 'ativo' if ep and ep.startswith('admin.agente') }}"><i class="bi bi-hdd-network"></i><span>Agente</span></a>{% endif %}
+        {% if pode('agente.gerenciar') %}<a href="{{ url_for('admin.acoes_politica') }}" class="{{ 'ativo' if ep and ep.startswith('admin.acoes') }}"><i class="bi bi-joystick"></i><span>Ações remotas</span></a>{% endif %}
+        {% if pode('auditoria.ver') %}<a href="{{ url_for('admin.auditoria') }}" class="{{ 'ativo' if ep and ep.startswith('admin.auditoria') }}"><i class="bi bi-shield-check"></i><span>Auditoria</span></a>{% endif %}
+        {% if pode('sistema.saude') %}<a href="{{ url_for('admin.saude') }}" class="{{ 'ativo' if ep and ep.startswith('admin.saude') }}"><i class="bi bi-heart-pulse"></i><span>Sistema</span></a>{% endif %}
+        {% if pode('lgpd.gerenciar') %}<a href="{{ url_for('admin.privacidade') }}" class="{{ 'ativo' if ep and ep.startswith('admin.privacidade') }}"><i class="bi bi-incognito"></i><span>Privacidade</span></a>{% endif %}
+        </nav>
+      </details>
+      {% endif %}
+      {% if usuario %}{% set n_sino = sino_nao_lidas() %}<a href="{{ url_for('ti.notificacoes') }}" class="ti-sino {{ 'ativo' if ep == 'ti.notificacoes' }}" aria-label="Notificações{{ ': %d não lida%s' % (n_sino, 's' if n_sino > 1 else '') if n_sino }}" title="Notificações"><i class="bi bi-bell{{ '-fill' if n_sino }}" aria-hidden="true"></i>{% if n_sino %}<span class="ti-sino-n" aria-hidden="true">{{ n_sino if n_sino < 100 else '99+' }}</span>{% endif %}</a>{% endif %}
+      {% if usuario %}<a href="{{ url_for('ti.minha_senha') }}" class="{{ 'ativo' if ep == 'ti.minha_senha' }}" title="{{ usuario.nome }} · Minha conta (senha, app autenticador, aparelhos)"><i class="bi bi-person-circle"></i><span class="d-none d-lg-inline"> {{ usuario.nome.split()[0] }}</span></a>{% endif %}
+      <a href="{{ url_for('publico.logout') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-box-arrow-right"></i><span class="d-none d-md-inline"> Sair</span></a>
+    </div>
+  </div>
+</nav>
+
+{% with msgs = get_flashed_messages(with_categories=true) %}
+{% if msgs %}
+<div class="container-fluid px-3 px-lg-4 mt-3 avisos">
+  {% for cat, msg in msgs %}
+  <div class="alert {{ 'alert-success' if cat == 'ok' else 'alert-danger' }} d-flex align-items-center gap-2 py-2 mb-2" role="status">
+    <i class="bi {{ 'bi-check-circle' if cat == 'ok' else 'bi-exclamation-triangle' }}"></i><span>{{ msg }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+<main class="container-fluid px-3 px-lg-4 py-4 pagina">
+{% block conteudo %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='helpdesk.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

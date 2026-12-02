@@ -1,0 +1,38 @@
+# Testes automáticos a cada push na main e em todo pull request.
+# O painel do servidor (ci.py) lê este resultado e avisa antes de instalar versão com teste vermelho.
+name: testes
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  testes:
+    runs-on: windows-latest   # mesmo sistema do servidor
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'   # o do servidor (C:\Program Files\Python313)
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Dependências
+        run: python -m pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: python -m ruff check .
+      - name: Testes (pytest + cobertura)
+        # cmd, não o pwsh padrão: se algum teste chamar o powershell.exe 5.1, o PSModulePath do PowerShell 7
+        # quebra os módulos dele (como no servidor).
+        shell: cmd
+        run: python -m pytest --cov=helpdesk --cov-report=term --cov-report=xml
+      - name: Cobertura mínima dos serviços (80%)
+        shell: cmd
+        run: python -m coverage report --include="helpdesk/servicos/*" --fail-under=80

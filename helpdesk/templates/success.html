@@ -1,0 +1,16 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}Chamado aberto{% endblock %}
+{% block conteudo %}
+<section class="cel-ok">
+  <span class="cel-ok-ic"><i class="bi bi-check-lg"></i></span>
+  <h1>{% if numero %}Chamado #{{ numero }} aberto!{% else %}Chamado enviado!{% endif %}</h1>
+  <p>O TI já foi avisado. A confirmação chega no seu e-mail.</p>
+</section>
+{% if numero %}<div class="cel-numero" aria-label="Número do chamado">Nº do chamado <b>#{{ numero }}</b></div>{% endif %}
+<div class="pt-card text-center">
+  <b class="d-block mb-1">Quer acompanhar e conversar com o TI por aqui?</b>
+  <p class="small text-body-secondary">Entre com o código que chega no e-mail da empresa: este chamado e os anteriores aparecem em Meus chamados.</p>
+  <a class="pt-btn pt-btn-primario pt-btn-grande" href="{{ url_for('colaborador.entrar', proximo=url_for('colaborador.chamado', chamado_id=numero) if numero else None) }}"><i class="bi bi-person-check"></i> Acompanhar meu chamado</a>
+</div>
+<p class="text-center mt-3"><a href="{{ url_for('publico.inicio') }}">Voltar ao início</a></p>
+{% endblock %}

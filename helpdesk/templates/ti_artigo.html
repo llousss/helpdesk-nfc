@@ -1,0 +1,60 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}{{ a.titulo if a else 'Novo artigo' }}{% endblock %}
+{% block conteudo %}
+<a href="{{ url_for('ti.conhecimento_lista') }}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> Base de conhecimento</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+  <h1 class="h4 fw-bold mb-0">{{ a.titulo if a else 'Novo artigo' }}</h1>
+  {% if a %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('colaborador.artigo', slug=a.slug) }}" target="_blank" rel="noopener"><i class="bi bi-eye"></i> Ver como o colaborador</a>{% endif %}
+</div>
+{% if erros %}<div class="alert alert-danger py-2"><ul class="mb-0">{% for e in erros %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="row g-3">
+  <form class="col-lg-8" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="card shadow-sm"><div class="card-body">
+      <div class="mb-3"><label class="form-label fw-semibold" for="titulo">Título <span class="fw-normal text-body-secondary">(como o colaborador descreveria o problema)</span></label>
+        <input class="form-control" id="titulo" name="titulo" value="{{ valores.titulo or '' }}" maxlength="120" required placeholder="Impressora mostra “papel atolado”"></div>
+      <div class="mb-3"><label class="form-label fw-semibold" for="resumo">Resumo <span class="fw-normal text-body-secondary">(uma linha)</span></label>
+        <input class="form-control" id="resumo" name="resumo" value="{{ valores.resumo or '' }}" maxlength="300"></div>
+      <div class="mb-3"><label class="form-label fw-semibold" for="passos">Passos</label>
+        <textarea class="form-control font-monospace" id="passos" name="passos" rows="10" maxlength="8000" required>{{ valores.passos or '' }}</textarea>
+        <div class="form-text">Um passo por linha. <code>[foto 1]</code> põe a 1ª imagem no passo. Linha começando com <code>Dica:</code> vira destaque.</div></div>
+      <div class="row g-2 mb-3">
+        <div class="col-md-5"><label class="form-label fw-semibold" for="categoria">Categoria</label>
+          <select class="form-select" id="categoria" name="categoria"><option value="">—</option>{% for cat in categorias %}<option value="{{ cat.chave }}" {{ 'selected' if valores.categoria == cat.chave }}>{{ cat.rotulo }}</option>{% endfor %}</select></div>
+        <div class="col-md-7"><label class="form-label fw-semibold" for="palavras">Palavras-chave <span class="fw-normal text-body-secondary">(sinônimos para a busca)</span></label>
+          <input class="form-control" id="palavras" name="palavras" value="{{ valores.palavras or '' }}" maxlength="300" placeholder="papel preso, enroscou, atolamento"></div>
+      </div>
+      <div class="mb-3"><label class="form-label fw-semibold" for="imagens">Adicionar imagens</label>
+        <input class="form-control" id="imagens" type="file" name="imagens[]" accept="image/*" multiple></div>
+      <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" id="publicado" name="publicado" value="1" {{ 'checked' if valores.publicado in (1, '1', True) }}>
+        <label class="form-check-label" for="publicado">Publicado (aparece na Ajuda do portal)</label>
+      </div>
+      <button class="btn btn-primary"><i class="bi bi-check2"></i> Salvar</button>
+    </div></div>
+  </form>
+  <div class="col-lg-4">
+    {% if imagens %}
+    <div class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold">Imagens</h2>
+      {% for img in imagens %}
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <img src="{{ url_for('colaborador.artigo_imagem', imagem_id=img.id) }}" alt="" width="64" height="64" class="rounded border object-fit-cover">
+        <div class="small flex-grow-1"><code>[foto {{ loop.index }}]</code><div class="text-body-secondary text-truncate" style="max-width: 160px">{{ img.nome_original }}</div></div>
+        <form method="post" action="{{ url_for('ti.artigo_imagem_excluir', artigo_id=a.id, imagem_id=img.id) }}" data-confirmar="Remover esta imagem?">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger border-0" aria-label="Remover imagem {{ loop.index }}"><i class="bi bi-trash"></i></button></form>
+      </div>
+      {% endfor %}
+    </div></div>
+    {% endif %}
+    {% if a %}
+    <div class="card shadow-sm"><div class="card-body small">
+      <div><i class="bi bi-hand-thumbs-up"></i> {{ a.ajudou }} · <i class="bi bi-hand-thumbs-down"></i> {{ a.nao_ajudou }}</div>
+      <div class="text-body-secondary mt-1">Criado por {{ a.criado_por }} {{ a.criado_em|quando }}{% if a.atualizado_por %} · editado por {{ a.atualizado_por }} {{ a.atualizado_em|quando }}{% endif %}</div>
+      <form method="post" action="{{ url_for('ti.artigo_excluir', artigo_id=a.id) }}" class="mt-2" data-confirmar="Excluir o artigo “{{ a.titulo }}”? Ele sai da Ajuda.">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Excluir artigo</button></form>
+    </div></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

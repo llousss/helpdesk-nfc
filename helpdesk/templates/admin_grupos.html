@@ -1,0 +1,71 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Grupos da equipe{% endblock %}
+{% block conteudo %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Grupos (filas) da equipe</h1>
+    <p class="text-body-secondary small mb-0">Ex.: <i>Infra</i>, <i>Sistemas</i>. Um chamado pode ficar com um grupo; cada membro vê os chamados dos seus grupos em <b>Chamados → Meus grupos</b>. Toda mudança fica na auditoria.</p>
+  </div>
+  <nav class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.equipe') }}"><i class="bi bi-people"></i> Equipe</a></nav>
+</div>
+
+<section class="card shadow-sm mb-3" aria-labelledby="tit-novo-grupo"><div class="card-body">
+  <h2 class="h6 fw-bold" id="tit-novo-grupo"><i class="bi bi-plus-circle"></i> Novo grupo</h2>
+  <form method="post" class="row g-2 align-items-end">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="acao" value="criar">
+    <div class="col-12 col-md-4"><label class="form-label small" for="g-nome">Nome</label><input class="form-control form-control-sm" id="g-nome" name="nome" required minlength="2" maxlength="40" value="{{ valores.nome or '' }}" placeholder="Ex.: Infra"></div>
+    <div class="col-12 col-md-6"><label class="form-label small" for="g-desc">Para que serve (opcional)</label><input class="form-control form-control-sm" id="g-desc" name="descricao" maxlength="200" value="{{ valores.descricao or '' }}" placeholder="Ex.: rede, servidores, impressoras"></div>
+    <div class="col-12 col-md-2 d-grid"><button class="btn btn-sm btn-primary">Criar</button></div>
+  </form>
+</div></section>
+
+{% for g in grupos %}
+<section class="card shadow-sm mb-3{{ ' opacity-75' if not g.ativo }}" id="grupo-{{ g.id }}" aria-labelledby="tit-grupo-{{ g.id }}"><div class="card-body">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+    <div>
+      <h2 class="h6 fw-bold mb-1" id="tit-grupo-{{ g.id }}"><i class="bi bi-people"></i> {{ g.nome }}{% if not g.ativo %} <span class="badge text-bg-secondary">desativado</span>{% endif %}</h2>
+      {% if g.descricao %}<p class="small text-body-secondary mb-1">{{ g.descricao }}</p>{% endif %}
+      <p class="small mb-0">
+        <a href="{{ url_for('ti.chamados', grupo=g.id) }}">{{ g.n_abertos }} chamado(s) aberto(s)</a> ·
+        {{ g.n_membros }} membro(s){% if g.membros %}: {% for m in g.membros %}{{ nomes.get(m, m) }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <details class="acao-pop"><summary class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i> Renomear</summary>
+        <form method="post" class="acao-pop-corpo inv-pop">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="acao" value="alterar"><input type="hidden" name="grupo_id" value="{{ g.id }}">
+          <label class="form-label small" for="g-nome-{{ g.id }}">Nome</label>
+          <input class="form-control form-control-sm" id="g-nome-{{ g.id }}" name="nome" value="{{ g.nome }}" required minlength="2" maxlength="40">
+          <label class="form-label small mt-2" for="g-desc-{{ g.id }}">Para que serve</label>
+          <input class="form-control form-control-sm" id="g-desc-{{ g.id }}" name="descricao" value="{{ g.descricao or '' }}" maxlength="200">
+          <button class="btn btn-sm btn-primary w-100 mt-2">Salvar</button>
+        </form></details>
+      <form method="post"{% if g.ativo and g.n_abertos %} data-confirmar="O grupo tem {{ g.n_abertos }} chamado(s) aberto(s). Eles continuam com o grupo, mas ele some dos seletores. Desativar?"{% endif %}>
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="grupo_id" value="{{ g.id }}">
+        <input type="hidden" name="acao" value="{{ 'desativar' if g.ativo else 'ativar' }}">
+        <button class="btn btn-sm {{ 'btn-outline-danger' if g.ativo else 'btn-outline-success' }}">{{ 'Desativar' if g.ativo else 'Reativar' }}</button>
+      </form>
+    </div>
+  </div>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="acao" value="membros"><input type="hidden" name="grupo_id" value="{{ g.id }}">
+    <fieldset>
+      <legend class="small fw-semibold mb-1">Membros</legend>
+      {% if equipe %}
+      <div class="d-flex flex-wrap gap-3">
+        {% for t in equipe %}
+        <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="membros" value="{{ t.login }}" {{ 'checked' if t.login in g.membros }}> {{ t.nome }} <span class="small text-body-secondary">({{ NOMES_PERFIL.get(t.perfil, t.perfil)|lower }})</span></label>
+        {% endfor %}
+      </div>
+      {% else %}<p class="small text-body-secondary mb-0">Ninguém ativo na equipe ainda.</p>{% endif %}
+    </fieldset>
+    {% if equipe %}<button class="btn btn-sm btn-outline-primary mt-2">Salvar membros</button>{% endif %}
+  </form>
+</div></section>
+{% else %}
+<div class="text-center text-body-secondary py-5">
+  <i class="bi bi-diagram-3 display-6"></i>
+  <p class="mt-2 mb-0">Nenhum grupo ainda. Crie o primeiro acima (ex.: <i>Infra</i> e <i>Sistemas</i>) e marque quem faz parte de cada um.</p>
+</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,145 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}{{ a.nome if a else 'Ação remota' }} · {{ m.hostname }}{% endblock %}
+{% macro campo_motivo() -%}
+<div class="row g-2 mt-1">
+  <div class="col-12 col-md-9">
+    <label class="form-label fw-semibold" for="f-motivo">Motivo <span class="text-body-secondary fw-normal">(vai para a auditoria)</span></label>
+    <input id="f-motivo" class="form-control" name="motivo" required minlength="5" maxlength="300" value="{{ valores.motivo or '' }}" placeholder="Ex.: impressora não imprime desde as 9h (chamado #123)">
+  </div>
+  <div class="col-6 col-md-3">
+    <label class="form-label fw-semibold" for="f-chamado">Chamado nº <span class="text-body-secondary fw-normal">(opcional)</span></label>
+    <input id="f-chamado" class="form-control font-monospace" name="chamado" inputmode="numeric" pattern="#?[0-9]{1,9}" maxlength="10" value="{{ valores.chamado or '' }}" placeholder="123">
+  </div>
+</div>
+{%- endmacro %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('ti.dispositivo', dispositivo_id=m.id) }}"><i class="bi bi-arrow-left"></i> {{ m.hostname }}</a>
+
+<div class="cab">
+  <div class="cab-eq">
+    <span class="eq-ic grande"><i class="bi bi-{{ a.icone if a else 'joystick' }}"></i></span>
+    <div>
+      <p class="sobre mb-0">Ação remota{% if eq %} · {{ eq.codigo }} · {{ eq.nome }}{% endif %}</p>
+      <h1 class="h3 mb-1">{{ a.nome if a else 'O que fazer em ' ~ m.hostname ~ '?' }}</h1>
+      <p class="text-body-secondary mb-0">{{ m.hostname }} ·
+        {% if m.online %}<span class="selo st-ok"><i class="bi bi-circle-fill" aria-hidden="true"></i> online</span>{% else %}<span class="selo st-alerta">offline</span> último contato {{ m.ultima_vida|quando or 'nunca' }}{% endif %}
+        {% if a %} · <span class="selo {{ 'st-alerta' if a.risco == 'alto' else 'st-neutro' }}">{{ RISCOS[a.risco] }}</span>{% endif %}</p>
+    </div>
+  </div>
+</div>
+
+{% if modo != 'real' %}<div class="alert alert-info d-flex gap-2 py-2"><i class="bi bi-eyeglasses"></i><span><b>Modo simulação</b> (AGENTE_MODO={{ modo }}): a máquina recebe o comando, confere tudo e <b>só registra o que faria</b>. Nada muda nela.</span></div>{% endif %}
+{% if not pol.ligado %}<div class="alert alert-warning d-flex gap-2 py-2"><i class="bi bi-power"></i><span>A <b>chave geral</b> das ações remotas está desligada: nenhum pedido é aceito.{% if pode('agente.gerenciar') %} <a href="{{ url_for('admin.acoes_politica') }}">Admin › Ações remotas</a>{% endif %}</span></div>{% endif %}
+{% if not https_ok %}<div class="alert alert-warning d-flex gap-2 py-2"><i class="bi bi-unlock"></i><span>Você está pelo endereço <b>http</b>. Ações remotas só são aceitas pelo endereço seguro (https).</span></div>{% endif %}
+
+<div class="acao-layout">
+<div>
+{% if not a %}
+  {% if lista %}
+  <div class="acao-cartoes">
+    {% for x in lista %}
+    <a class="acao-cartao {{ 'alto' if x.risco == 'alto' }}" href="{{ url_for('ti.acao_nova', dispositivo_id=m.id, tipo=x.chave, chamado=valores.chamado or None) }}">
+      <span class="acao-cartao-ic"><i class="bi bi-{{ x.icone }}" aria-hidden="true"></i></span>
+      <span class="acao-cartao-txt"><b>{{ x.nome }}</b> <span class="selo {{ 'st-alerta' if x.risco == 'alto' else 'st-neutro' }}">{{ RISCOS[x.risco]|lower }}{% if x.reautenticar %} · pede senha + código{% endif %}</span>
+        <span class="d-block small text-body-secondary mt-1">{{ x.explicacao }}</span></span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="vazio"><i class="bi bi-joystick"></i><p>Nenhuma ação liberada para o seu perfil{% if not pol.ligado %} (a chave geral está desligada){% endif %}.</p></div>
+  {% endif %}
+{% else %}
+<form class="card shadow-sm" method="post" action="{{ url_for('ti.acao_pedir', dispositivo_id=m.id) }}" id="form-acao">
+  <div class="card-body">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="tipo" value="{{ a.chave }}">
+    <input type="hidden" name="etapa" value="{{ 'revisar' if a.chave in ('rede_ip', 'reiniciar', 'desinstalar') else 'confirmar' }}">
+    <p class="mb-3">{{ a.explicacao }}</p>
+
+    {% if a.chave == 'spooler' %}
+    <label class="form-check"><input class="form-check-input" type="checkbox" name="limpar_fila" value="1" {{ 'checked' if valores.limpar_fila or not valores.motivo }}> Apagar também os documentos presos na fila de impressão</label>
+
+    {% elif a.chave == 'mensagem' %}
+    <label class="form-label fw-semibold" for="f-texto">Mensagem</label>
+    <textarea id="f-texto" class="form-control" name="texto" rows="4" maxlength="{{ limite_mensagem }}" required data-contador="f-texto-cont">{{ valores.texto or '' }}</textarea>
+    <div class="form-text d-flex justify-content-between"><span>Aparece numa janela do Windows com o título "Suporte TI". Só texto, sem links.</span><span id="f-texto-cont" aria-live="polite"></span></div>
+
+    {% elif a.chave == 'reiniciar' %}
+    <div class="row g-2">
+      <div class="col-6 col-md-3"><label class="form-label fw-semibold" for="f-aviso">Avisar antes (min)</label><input id="f-aviso" class="form-control" type="number" name="aviso_min" min="1" max="60" value="{{ valores.aviso_min or 5 }}"></div>
+      <div class="col-6 col-md-3"><label class="form-label fw-semibold" for="f-adi">Pode adiar</label><select id="f-adi" class="form-select" name="adiamentos">{% for n in range(4) %}<option value="{{ n }}" {{ 'selected' if (valores.adiamentos or '2')|string == n|string }}>{{ 'não pode' if n == 0 else n ~ ' vez' ~ ('es' if n > 1 else '') }}</option>{% endfor %}</select></div>
+      <div class="col-6 col-md-3"><label class="form-label fw-semibold" for="f-adimin">Adiar por (min)</label><input id="f-adimin" class="form-control" type="number" name="adiar_min" min="15" max="240" step="15" value="{{ valores.adiar_min or 60 }}"></div>
+      <div class="col-6 col-md-3"><label class="form-label fw-semibold" for="f-quando">Agendar para</label><input id="f-quando" class="form-control" type="datetime-local" name="agendar_para" value="{{ valores.agendar_para or '' }}"><div class="form-text">Vazio = agora.</div></div>
+    </div>
+    <p class="small text-body-secondary mt-2 mb-0"><i class="bi bi-info-circle"></i> Quem estiver na máquina vê o aviso com a opção de adiar; depois o Windows mostra a contagem regressiva de 1 minuto e reinicia. Sem ninguém logado, reinicia direto.</p>
+
+    {% elif a.chave == 'rede_ip' %}
+    {% if rede_andamento %}<div class="alert alert-warning py-2 small">Já existe uma alteração de rede em andamento (<a href="{{ url_for('ti.acao', acao_id=rede_andamento.id) }}">ação #{{ rede_andamento.id }}</a>). Uma máquina por vez: espere ela terminar.</div>{% endif %}
+    {% if sugerir_reserva %}
+    <div class="alert alert-info small d-flex gap-2 py-2"><i class="bi bi-lightbulb"></i><span><b>Mais seguro: reserva no DHCP.</b> Para equipamento que não sai do lugar (impressora, PC de mesa), reservar o IP no roteador/servidor DHCP pelo MAC é melhor que IP fixo na máquina: o DHCP continua dono do endereço e ninguém mais pega o mesmo IP. Use esta tela quando a reserva não for possível.</span></div>
+    {% endif %}
+    {% if not adaptadores %}
+    <p class="text-danger">A máquina ainda não mandou a lista de adaptadores. Peça "Atualizar inventário agora" e volte.</p>
+    {% else %}
+    <fieldset class="mb-3">
+      <legend class="form-label fw-semibold fs-6">Adaptador</legend>
+      {% for ad in adaptadores %}
+      <label class="sugestao adaptador">
+        <input class="form-check-input" type="radio" name="mac" value="{{ ad.mac }}" required {{ 'checked' if valores.mac == ad.mac or (not valores.mac and loop.first) }}
+          data-ip="{{ ad.ip or '' }}" data-mascara="{{ ad.mascara or '' }}" data-gateway="{{ ad.gateway or '' }}" data-dns1="{{ ad.dns[0] if ad.dns else '' }}" data-dns2="{{ ad.dns[1] if ad.dns|length > 1 else '' }}">
+        <span class="flex-grow-1"><b>{{ ad.nome }}</b> <span class="text-body-secondary">· {{ 'Wi-Fi' if ad.tipo == 'wifi' else ('cabo' if ad.tipo == 'cabo' else 'rede') }}</span><br>
+          <span class="font-monospace small">{{ ad.ip or '—' }}{% if ad.prefixo %}/{{ ad.prefixo }}{% endif %} · gw {{ ad.gateway or '—' }} · {{ 'DHCP' if ad.dhcp else 'fixo' }} · {{ ad.mac }}</span></span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <fieldset class="mb-2">
+      <legend class="form-label fw-semibold fs-6">Modo</legend>
+      <div class="d-flex flex-wrap gap-3">
+        <label class="form-check"><input class="form-check-input" type="radio" name="modo" value="fixo" {{ 'checked' if valores.modo != 'dhcp' }} data-mostra="campos-fixo"> IP fixo</label>
+        <label class="form-check"><input class="form-check-input" type="radio" name="modo" value="dhcp" {{ 'checked' if valores.modo == 'dhcp' }} data-esconde="campos-fixo"> Automático (DHCP)</label>
+      </div>
+    </fieldset>
+    <div class="row g-2" id="campos-fixo">
+      <div class="col-12 col-md-4"><label class="form-label" for="f-ip">IP novo</label><input id="f-ip" class="form-control font-monospace" name="ip" inputmode="decimal" maxlength="15" value="{{ valores.ip or '' }}" placeholder="198.51.100.70"></div>
+      <div class="col-6 col-md-4"><label class="form-label" for="f-mask">Máscara</label><input id="f-mask" class="form-control font-monospace" name="mascara" maxlength="15" value="{{ valores.mascara or '' }}" placeholder="255.255.255.0"></div>
+      <div class="col-6 col-md-4"><label class="form-label" for="f-gw">Gateway</label><input id="f-gw" class="form-control font-monospace" name="gateway" inputmode="decimal" maxlength="15" value="{{ valores.gateway or '' }}" placeholder="198.51.100.1"></div>
+      <div class="col-6 col-md-4"><label class="form-label" for="f-dns1">DNS 1</label><input id="f-dns1" class="form-control font-monospace" name="dns1" inputmode="decimal" maxlength="15" value="{{ valores.dns1 or '' }}"></div>
+      <div class="col-6 col-md-4"><label class="form-label" for="f-dns2">DNS 2 <span class="text-body-secondary">(opcional)</span></label><input id="f-dns2" class="form-control font-monospace" name="dns2" inputmode="decimal" maxlength="15" value="{{ valores.dns2 or '' }}"></div>
+      <div class="col-12 small text-body-secondary">Sub-redes liberadas: <span class="font-monospace">{{ pol.sub_redes|join(', ') or 'nenhuma (cadastre em Admin › Ações remotas)' }}</span>{% if pol.dhcp_inicio %} · faixa do DHCP (proibida para fixo): <span class="font-monospace">{{ pol.dhcp_inicio }} – {{ pol.dhcp_fim }}</span>{% endif %}</div>
+    </div>
+    <p class="small mt-3 mb-0"><i class="bi bi-arrow-counterclockwise"></i> <b>Confirme ou volta:</b> a máquina testa conflito (ping/ARP), guarda a configuração atual, aplica a nova e precisa falar com o HelpDesk <b>pelo IP novo em até {{ pol.prazo_rede_s }} s</b>. Se não conseguir, volta sozinha para a anterior.</p>
+    {% endif %}
+
+    {% elif a.chave == 'desinstalar' %}
+    <div class="alert alert-danger small py-2 mb-0"><i class="bi bi-exclamation-octagon"></i> A máquina deixa de aparecer como online, para de mandar inventário e não aceita mais nenhuma ação. Para voltar: reinstalar com um código de registro novo.</div>
+    {% endif %}
+
+    {{ campo_motivo() }}
+
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      {% if a.chave in ('rede_ip', 'reiniciar', 'desinstalar') %}
+      <button class="btn btn-primary" {{ 'disabled' if (a.chave == 'rede_ip' and (rede_andamento or not adaptadores)) }}><i class="bi bi-eye"></i> Revisar antes de enviar</button>
+      {% else %}
+      <button class="btn btn-primary"><i class="bi bi-send"></i> Enviar para a máquina</button>
+      {% endif %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('ti.acao_nova', dispositivo_id=m.id, chamado=valores.chamado or None) }}">Outra ação</a>
+    </div>
+  </div>
+</form>
+{% endif %}
+</div>
+
+<aside>
+  <section class="card shadow-sm"><div class="card-body small">
+    <h2 class="h6 fw-bold mb-2"><i class="bi bi-clock-history"></i> Últimas ações nesta máquina</h2>
+    <ul class="mini-lista">
+    {% for r in recentes %}
+      <li><a href="{{ url_for('ti.acao', acao_id=r.id) }}">#{{ r.id }} {{ r.nome }}</a> <span class="selo {{ acao_classe(r.situacao) }}">{{ r.situacao_txt|lower }}</span><br><span class="text-body-secondary">{{ r.pedido_em|quando }} · {{ r.pedido_por }}</span></li>
+    {% else %}<li class="text-body-secondary">Nenhuma ainda.</li>{% endfor %}
+    </ul>
+  </div></section>
+  <p class="small text-body-secondary mt-2"><i class="bi bi-shield-lock"></i> Só ações do catálogo, cada uma assinada pelo servidor e válida por 10 minutos. Tudo fica na auditoria.</p>
+</aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='acoes.js') }}"></script>{% endblock %}

@@ -1,0 +1,32 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}{{ a.titulo }}{% endblock %}
+{% block conteudo %}
+<a class="pt-voltar" href="{{ url_for('colaborador.ajuda') }}"><i class="bi bi-arrow-left"></i> Ajuda</a>
+<article class="pt-artigo">
+  {% if not a.publicado %}<div class="pt-teste"><i class="bi bi-eye"></i> Rascunho: só o TI vê esta página. <a href="{{ url_for('ti.artigo_editar', artigo_id=a.id) }}">Editar</a></div>{% endif %}
+  <h1 class="pt-h1">{{ a.titulo }}</h1>
+  {% if a.resumo %}<p class="pt-sub">{{ a.resumo }}</p>{% endif %}
+  <ol class="pt-passos-artigo">
+    {% for p in passos %}
+    <li class="{{ 'dica' if p.dica }}">
+      {% if p.dica %}<div class="pt-dica-box"><i class="bi bi-lightbulb"></i> <b>Dica:</b> {{ p.texto }}</div>
+      {% else %}<div><span class="pre">{{ p.texto }}</span>{% if p.imagem %}<img src="{{ url_for('colaborador.artigo_imagem', imagem_id=p.imagem.id) }}" alt="Imagem do passo {{ loop.index }}" loading="lazy">{% endif %}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if sobras %}<div class="pt-sobras">{% for img in sobras %}<img src="{{ url_for('colaborador.artigo_imagem', imagem_id=img.id) }}" alt="Imagem do artigo" loading="lazy">{% endfor %}</div>{% endif %}
+</article>
+
+<section class="pt-card mt-3" id="voto" aria-labelledby="tit-voto">
+  <h2 class="pt-h2 mt-0" id="tit-voto">Isso ajudou?</h2>
+  {% if a.publicado %}
+  <div class="pt-voto">
+    <form method="post" action="{{ url_for('colaborador.votar', slug=a.slug) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="pt-btn {{ 'pt-btn-sucesso' if votado == 1 }}" name="ajudou" value="1" aria-pressed="{{ 'true' if votado == 1 else 'false' }}"><i class="bi bi-hand-thumbs-up"></i> Sim, resolveu</button></form>
+    <form method="post" action="{{ url_for('colaborador.votar', slug=a.slug) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="pt-btn {{ 'pt-btn-primario' if votado == 0 }}" name="ajudou" value="0" aria-pressed="{{ 'true' if votado == 0 else 'false' }}"><i class="bi bi-hand-thumbs-down"></i> Não</button></form>
+  </div>
+  {% endif %}
+  <p class="small text-body-secondary mt-3 mb-0">Ainda precisa de ajuda? <a href="{{ url_for('publico.abrir_chamado', categoria=a.categoria) if a.categoria else url_for('publico.abrir_chamado') }}">Abra um chamado</a> e diga que já tentou estes passos.</p>
+</section>
+{% endblock %}

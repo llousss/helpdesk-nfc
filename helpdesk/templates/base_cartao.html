@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+{% include '_head.html' %}
+<title>{% block titulo %}{% endblock %} · HelpDesk TI</title>
+</head>
+<body class="bg-dark d-flex align-items-center justify-content-center py-4 cartao-body">
+{# Telas de acesso do TI (código do app, convite, confirmar identidade, cadastro do app): um cartão no centro. #}
+<main class="card p-4 shadow cartao-acesso cartao-{% block largura %}p{% endblock %}">
+  <div class="text-center mb-3">
+    <img src="{{ url_for('static', filename='icone.svg') }}" alt="Suporte TI" height="52" class="logo-claro">
+  </div>
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+  {% for cat, msg in msgs %}
+  <div class="alert {{ 'alert-success' if cat == 'ok' else 'alert-danger' }} small py-2" role="status">{{ msg }}</div>
+  {% endfor %}
+  {% endwith %}
+  {% block conteudo %}{% endblock %}
+</main>
+</body>
+</html>

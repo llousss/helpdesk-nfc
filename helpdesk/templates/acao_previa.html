@@ -1,0 +1,37 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Confirmar · {{ p.acao.nome }}{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('ti.acao_nova', dispositivo_id=m.id, tipo=tipo, rascunho=1) }}"><i class="bi bi-arrow-left"></i> Voltar e corrigir</a>
+
+<div class="cab">
+  <div class="cab-eq">
+    <span class="eq-ic grande"><i class="bi bi-{{ p.acao.icone }}"></i></span>
+    <div>
+      <p class="sobre mb-0">Confira antes de enviar · <span class="selo st-alerta">{{ RISCOS[p.acao.risco] }}</span></p>
+      <h1 class="h3 mb-0">{{ p.acao.nome }}</h1>
+    </div>
+  </div>
+</div>
+
+<section class="card shadow-sm acao-previa {{ 'alto' if p.acao.risco == 'alto' }}">
+  <div class="card-body">
+    <p class="acao-previa-linha font-monospace">{{ p.resumo }}</p>
+    <dl class="dados">
+      <div><dt>Máquina</dt><dd>{{ m.hostname }} · {% if m.online %}<span class="selo st-ok">online</span>{% else %}<span class="selo st-alerta">offline</span> (fica na fila){% endif %}</dd></div>
+      <div><dt>Motivo</dt><dd>{{ p.motivo }}</dd></div>
+      {% if p.chamado_id %}<div><dt>Chamado</dt><dd><a href="{{ url_for('ti.chamado', chamado_id=p.chamado_id) }}">#{{ p.chamado_id }}</a> (o resultado entra na conversa interna)</dd></div>{% endif %}
+      {% if p.agendada_para %}<div><dt>Quando</dt><dd>{{ p.agendada_para|data_hora }}</dd></div>{% endif %}
+      {% if tipo == 'rede_ip' %}<div><dt>Se der errado</dt><dd>A máquina volta sozinha para a configuração atual se não falar com o HelpDesk pelo IP novo em {{ p.parametros.prazo_s }} s.</dd></div>{% endif %}
+    </dl>
+    {% if p.simulacao %}<p class="alert alert-info small py-2 mb-3"><i class="bi bi-eyeglasses"></i> <b>Simulação</b> (AGENTE_MODO={{ modo }}): a máquina só registra o que faria.</p>{% endif %}
+    <form method="post" action="{{ url_for('ti.acao_pedir', dispositivo_id=m.id) }}" class="d-flex flex-wrap gap-2">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="tipo" value="{{ tipo }}">
+      <input type="hidden" name="etapa" value="confirmar">
+      {% for k, v in form.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <button class="btn btn-{{ 'danger' if p.acao.risco == 'alto' else 'primary' }}"><i class="bi bi-send-check"></i> Confirmar e enviar</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('ti.acao_nova', dispositivo_id=m.id, tipo=tipo, rascunho=1) }}">Voltar e corrigir</a>
+    </form>
+  </div>
+</section>
+{% endblock %}

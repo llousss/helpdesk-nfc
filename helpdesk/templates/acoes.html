@@ -1,0 +1,61 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Fila de ações remotas{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('ti.dispositivos') }}"><i class="bi bi-arrow-left"></i> Dispositivos</a>
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Ações remotas</h1>
+    <p class="text-body-secondary mb-0">O que o TI pediu às máquinas: aguardando a máquina ficar online, entregue, executando e o resultado. Para pedir uma ação, abra a máquina (ou o chamado).</p>
+  </div>
+  <div class="cab-acoes">
+    {% if pol.ligado %}
+      <span class="selo st-ok"><i class="bi bi-power"></i> ligadas</span>
+      {% if pode('agente.gerenciar') %}
+      <form method="post" action="{{ url_for('admin.acoes_desligar') }}" data-confirmar="Desligar TODAS as ações remotas? O que está na fila é cancelado e as máquinas passam a recusar qualquer ação.">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="volta" value="fila">
+        <button class="btn btn-outline-danger"><i class="bi bi-stop-circle"></i> Desligar tudo</button>
+      </form>
+      {% endif %}
+    {% else %}
+      <span class="selo st-alerta"><i class="bi bi-power"></i> desligadas (chave geral)</span>
+    {% endif %}
+    {% if pode('agente.gerenciar') %}<a class="btn btn-outline-secondary" href="{{ url_for('admin.acoes_politica') }}"><i class="bi bi-sliders"></i> Política</a>{% endif %}
+  </div>
+</div>
+{% if modo != 'real' %}<div class="alert alert-info d-flex gap-2 py-2"><i class="bi bi-eyeglasses"></i><span><b>Modo simulação</b> (AGENTE_MODO={{ modo }}): as máquinas só registram o que fariam.</span></div>{% endif %}
+
+<nav class="abas mb-3" aria-label="Filtro">
+  {% for chave, rotulo in (('abertas', 'Em andamento'), ('problemas', 'Com problema'), ('todas', 'Todas')) %}
+  <a href="{{ url_for('ti.acoes_fila', situacao=chave) }}" class="aba {{ 'ativo' if filtro == chave }}" {{ 'aria-current=page' if filtro == chave }}>{{ rotulo }}<span class="cont">{{ numeros[chave] }}</span></a>
+  {% endfor %}
+</nav>
+
+{% if lista %}
+<div class="table-responsive card shadow-sm">
+<table class="table table-hover align-middle mb-0 small">
+  <thead><tr><th>#</th><th>Ação</th><th>Máquina</th><th>Situação</th><th>Pedida</th><th>Motivo</th><th></th></tr></thead>
+  <tbody>
+  {% for a in lista %}
+  <tr>
+    <td class="font-monospace"><a href="{{ url_for('ti.acao', acao_id=a.id) }}">#{{ a.id }}</a></td>
+    <td><i class="bi bi-{{ a.def.icone if a.def else 'question' }}" aria-hidden="true"></i> {{ a.nome }}{% if a.risco == 'alto' %} <span class="selo st-alerta">alto</span>{% endif %}{% if a.simulacao %} <span class="selo st-neutro">simulação</span>{% endif %}</td>
+    <td><a href="{{ url_for('ti.dispositivo', dispositivo_id=a.dispositivo_id) }}">{{ a.hostname }}</a>{% if a.equipamento_codigo %} <span class="text-body-secondary">· {{ a.equipamento_codigo }}</span>{% endif %}{% if a.aberta and not online(a) %} <span class="text-body-secondary">(offline)</span>{% endif %}</td>
+    <td><span class="selo {{ acao_classe(a.situacao) }}">{{ a.situacao_txt }}</span>{% if a.agendada_para and a.situacao == 'aguardando' %} <span class="text-body-secondary">para {{ a.agendada_para|data_hora }}</span>{% endif %}</td>
+    <td>{{ a.pedido_em|quando }}<br><span class="text-body-secondary">{{ a.pedido_por }}</span></td>
+    <td class="text-truncate" style="max-width: 18rem" title="{{ a.motivo }}">{{ a.motivo }}{% if a.chamado_id %} · <a href="{{ url_for('ti.chamado', chamado_id=a.chamado_id) }}">#{{ a.chamado_id }}</a>{% endif %}</td>
+    <td class="text-end">{% if a.situacao == 'aguardando' and pode(a.def.permissao) %}
+      <form method="post" action="{{ url_for('ti.acao_cancelar', acao_id=a.id) }}" data-confirmar="Cancelar a ação #{{ a.id }} ({{ a.nome }})?">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">Cancelar</button>
+      </form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="vazio"><i class="bi bi-joystick"></i>
+  <p>{{ 'Nada em andamento.' if filtro == 'abertas' else ('Nenhuma ação com problema.' if filtro == 'problemas' else 'Nenhuma ação pedida ainda.') }}</p>
+  <p class="small text-body-secondary">Abra uma máquina em <a href="{{ url_for('ti.dispositivos') }}">Dispositivos</a> (ou um chamado com equipamento) e use "Ações remotas".</p>
+</div>
+{% endif %}
+{% endblock %}

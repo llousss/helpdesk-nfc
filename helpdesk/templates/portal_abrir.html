@@ -1,0 +1,87 @@
+{% extends 'base_portal.html' %}
+{% from '_portal.html' import anexar with context %}
+{% block titulo %}Abrir chamado{% endblock %}
+{% block conteudo %}
+<h1 class="pt-h1">Abrir chamado</h1>
+<p class="pt-sub">Três passos rápidos. {% if colaborador %}Você acompanha tudo em Meus chamados.{% else %}<a href="{{ url_for('colaborador.entrar', proximo=url_for('publico.abrir_chamado')) }}">Entre</a> para acompanhar e conversar com o TI por aqui.{% endif %}</p>
+
+<ol class="pt-passos" data-indicador aria-hidden="true">
+  <li class="atual">1. O que aconteceu</li>
+  <li>2. Equipamento</li>
+  <li>3. Detalhes</li>
+</ol>
+
+{% if erros %}
+<div class="pt-erros" role="alert"><i class="bi bi-exclamation-triangle-fill"></i><ul>{% for e in erros %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" action="{{ url_for('publico.abrir_chamado') }}" data-assistente {{ 'data-identidade' if not colaborador }}
+      data-sugestoes-url="{{ url_for('colaborador.sugestoes') }}" {{ 'data-com-erro' if erros }}>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if etiqueta %}<input type="hidden" name="etiqueta" value="{{ etiqueta }}">{% endif %}
+  <script type="application/json" data-tipos>{{ tipos_por_categoria|tojson }}</script>
+
+  <section class="pt-passo" data-passo="1" aria-labelledby="p1">
+    <h2 id="p1">O que aconteceu?</h2>
+    <p>Escolha o que mais parece com o problema.</p>
+    <div class="pt-cats" role="radiogroup" aria-labelledby="p1">
+      {% for cat in categorias %}
+      <label class="pt-opcao"><input type="radio" name="categoria" value="{{ cat.chave }}" data-dica="{{ cat.dica }}" {{ 'checked' if valores.categoria == cat.chave }}><span><i class="bi bi-{{ cat.icone }}" aria-hidden="true"></i>{{ cat.rotulo }}</span></label>
+      {% endfor %}
+    </div>
+    <div class="pt-nav-passos"><button type="button" class="pt-btn pt-btn-primario" data-ir="2">Continuar <i class="bi bi-arrow-right"></i></button></div>
+  </section>
+
+  <section class="pt-passo" data-passo="2" aria-labelledby="p2">
+    <h2 id="p2">Em qual equipamento?</h2>
+    <p>{% if eq_etiqueta %}Veio pela etiqueta: já deixamos marcado.{% elif sugeridos %}Sugerimos os do {{ 'seu setor' if colaborador and colaborador.setor else 'seu cadastro' }}. Se não for nenhum, tudo bem.{% else %}Se o equipamento tem etiqueta do TI (ex.: TI-0042), digite o código. Se não sabe, siga em frente.{% endif %}</p>
+    <div class="pt-equips" role="radiogroup" aria-labelledby="p2">
+      {% for e in sugeridos %}
+      <label class="pt-opcao pt-equip" data-tipo="{{ e.tipo }}" {{ 'data-sempre' if e.motivo == 'etiqueta' }}>
+        <input type="radio" name="equipamento" value="{{ e.codigo }}" {{ 'checked' if valores.equipamento == e.codigo }}>
+        <span><i class="bi bi-{{ tipo_info(e.tipo).icone }}" aria-hidden="true"></i>
+          <span>{{ e.nome }}<small>{{ e.codigo }}{% if e.local %} · {{ e.local }}{% endif %}</small></span>
+          {% if e.motivo == 'etiqueta' %}<span class="pt-motivo">da etiqueta</span>{% elif e.motivo == 'meu' %}<span class="pt-motivo">meu</span>{% endif %}
+        </span>
+      </label>
+      {% endfor %}
+      <label class="pt-opcao pt-equip">
+        <input type="radio" name="equipamento" value="" {{ 'checked' if not valores.equipamento }}>
+        <span><i class="bi bi-question-circle" aria-hidden="true"></i><span>Não sei / não é de um equipamento</span></span>
+      </label>
+      <label class="pt-opcao pt-equip">
+        <input type="radio" name="equipamento" value="_outro" {{ 'checked' if valores.equipamento == '_outro' }} data-outro-radio>
+        <span><i class="bi bi-upc-scan" aria-hidden="true"></i><span>Outro: tenho o código da etiqueta</span></span>
+      </label>
+      <label class="pt-campo pt-codigo-equip mb-0" data-outro-campo><span class="oculto-acessivel">Código da etiqueta</span>
+        <input name="equipamento_outro" value="{{ valores.equipamento_outro or '' }}" placeholder="TI-0042" maxlength="20" autocapitalize="characters" spellcheck="false"></label>
+    </div>
+    <div class="pt-nav-passos">
+      <button type="button" class="pt-btn pt-btn-voltar" data-ir="1"><i class="bi bi-arrow-left"></i><span class="oculto-acessivel">Voltar</span></button>
+      <button type="button" class="pt-btn pt-btn-primario" data-ir="3">Continuar <i class="bi bi-arrow-right"></i></button>
+    </div>
+  </section>
+
+  <section class="pt-passo" data-passo="3" aria-labelledby="p3">
+    <h2 id="p3">Conte o que aconteceu</h2>
+    <p>Desde quando, o que aparece na tela, se mais alguém tem o mesmo problema.</p>
+    <label class="pt-campo"><span class="oculto-acessivel">Descrição</span>
+      <textarea name="descricao" rows="4" maxlength="5000" required data-descricao placeholder="Conte o que aconteceu e desde quando">{{ valores.descricao or '' }}</textarea></label>
+
+    <div data-sugestoes aria-live="polite"></div>
+
+    <div class="mb-3">{{ anexar(max_anexos) }}</div>
+
+    {% if not colaborador %}
+    <div class="mb-3">
+      {% with email_obrigatorio=True, erros=erros %}{% include '_identidade.html' %}{% endwith %}
+    </div>
+    {% endif %}
+
+    <div class="pt-nav-passos">
+      <button type="button" class="pt-btn pt-btn-voltar" data-ir="2"><i class="bi bi-arrow-left"></i><span class="oculto-acessivel">Voltar</span></button>
+      <button type="submit" class="pt-btn pt-btn-sucesso"><i class="bi bi-send"></i> Abrir chamado</button>
+    </div>
+  </section>
+</form>
+{% endblock %}

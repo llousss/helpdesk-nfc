@@ -1,0 +1,31 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Base de conhecimento{% endblock %}
+{% block conteudo %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Base de conhecimento</h1>
+    <p class="text-body-secondary mb-0 small">Artigos curtos que aparecem na Ajuda do portal e como sugestão enquanto o colaborador descreve o problema.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('ti.artigo_novo') }}"><i class="bi bi-plus-lg"></i> Novo artigo</a>
+</div>
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>Artigo</th><th>Categoria</th><th>Situação</th><th class="text-center" title="Isso ajudou? sim / não">Ajudou</th><th>Atualizado</th></tr></thead>
+      <tbody>
+        {% for a in artigos %}
+        <tr data-href="{{ url_for('ti.artigo_editar', artigo_id=a.id) }}">
+          <td><a class="fw-semibold" href="{{ url_for('ti.artigo_editar', artigo_id=a.id) }}">{{ a.titulo }}</a>{% if a.resumo %}<div class="small text-body-secondary">{{ a.resumo }}</div>{% endif %}</td>
+          <td class="small">{{ rotulo_categoria(a.categoria) }}</td>
+          <td>{% if a.publicado %}<span class="badge text-bg-success">Publicado</span>{% else %}<span class="badge text-bg-secondary">Rascunho</span>{% endif %}</td>
+          <td class="text-center small text-nowrap"><span class="text-success-emphasis"><i class="bi bi-hand-thumbs-up"></i> {{ a.ajudou }}</span> · <span class="text-danger-emphasis"><i class="bi bi-hand-thumbs-down"></i> {{ a.nao_ajudou }}</span></td>
+          <td class="small text-body-secondary text-nowrap">{{ (a.atualizado_em or a.criado_em)|quando }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-body-secondary py-5">Nenhum artigo. Comece pelos problemas que mais aparecem no Ranking.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends 'base_cartao.html' %}
+{% block titulo %}Códigos de recuperação{% endblock %}
+{% block largura %}m{% endblock %}
+{% block conteudo %}
+<h1 class="h4 text-center mb-2">{{ 'Códigos novos' if novos else 'App autenticador ativado' }}</h1>
+<div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <b>Guarde estes códigos agora</b> (em papel ou no gerenciador de senhas). Eles <b>não aparecem de novo</b>. Cada um entra uma vez no lugar do código do app, se você perder o celular.{% if novos %} Os códigos antigos deixaram de valer.{% endif %}</div>
+<ol class="codigos-recuperacao font-monospace fs-5 mb-3" aria-label="Códigos de recuperação">
+  {% for c in codigos %}<li>{{ c }}</li>{% endfor %}
+</ol>
+<a class="btn btn-primary w-100" href="{{ proximo }}">Já guardei, continuar</a>
+{% endblock %}

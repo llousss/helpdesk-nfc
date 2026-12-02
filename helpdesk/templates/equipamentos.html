@@ -1,0 +1,118 @@
+{% extends 'base_ti.html' %}
+{% from '_macros.html' import kpi, eq_icone with context %}
+{% block titulo %}Equipamentos{% endblock %}
+{% block conteudo %}
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Equipamentos</h1>
+    <p class="text-body-secondary mb-0">Cada equipamento tem um código e uma etiqueta com QR Code (e NFC, quando as tags chegarem).</p>
+  </div>
+  <div class="cab-acoes">
+    <a class="btn btn-outline-secondary" href="{{ url_for('ti.equipamentos_importar') }}"><i class="bi bi-filetype-csv"></i> Importar planilha</a>
+    <a class="btn btn-primary" href="{{ url_for('ti.equipamento_novo') }}"><i class="bi bi-plus-lg"></i> Cadastrar equipamento</a>
+  </div>
+</div>
+
+{% if request.args.get('importados') and session.get('ultima_importacao') %}
+<div class="alert alert-primary d-flex flex-wrap align-items-center gap-2">
+  <i class="bi bi-printer"></i><span class="flex-grow-1">Próximo passo: imprimir as etiquetas dos {{ session.get('ultima_importacao')|length }} equipamentos importados.</span>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('ti.etiquetas', importados=1) }}" target="_blank" rel="noopener"><i class="bi bi-printer"></i> Imprimir etiquetas</a>
+</div>
+{% endif %}
+
+<div class="kpis">
+  {{ kpi('Equipamentos ativos', resumo.ativos, ('mais ' ~ resumo.inativos ~ ' desativado(s)') if resumo.inativos else 'com etiqueta e histórico', icone='pc-display') }}
+  {{ kpi('Com chamado aberto', resumo.com_aberto, 'agora', 'kpi-alerta' if resumo.com_aberto else 'kpi-ok', 'exclamation-circle') }}
+  {{ kpi('Garantia vencida', resumo.garantia_vencida, 'candidatos a troca se derem problema', 'kpi-alerta' if resumo.garantia_vencida else '', 'shield-exclamation') }}
+</div>
+
+<form class="filtros card card-body shadow-sm mb-3" method="get" role="search">
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-md-5">
+      <label class="form-label small fw-semibold mb-1" for="f-q">Buscar</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input id="f-q" type="search" name="q" class="form-control" value="{{ busca }}" placeholder="Código, nome, modelo, série, IP, responsável...">
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1" for="f-tipo">Tipo</label>
+      <select id="f-tipo" name="tipo" class="form-select" data-auto-enviar>
+        <option value="">Todos</option>
+        {% for k, t in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if tipo == k }}>{{ t.rotulo }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1" for="f-setor">Setor</label>
+      <select id="f-setor" name="setor" class="form-select" data-auto-enviar>
+        <option value="">Todos</option>
+        {% for s in setores %}<option {{ 'selected' if setor == s }}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1" for="f-sit">Situação</label>
+      <select id="f-sit" name="situacao" class="form-select" data-auto-enviar>
+        <option value="ativos" {{ 'selected' if situacao == 'ativos' }}>Ativos</option>
+        <option value="inativos" {{ 'selected' if situacao == 'inativos' }}>Desativados</option>
+        <option value="todos" {{ 'selected' if situacao == 'todos' }}>Todos</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-1 d-flex gap-1">
+      <button class="btn btn-primary flex-grow-1" type="submit" title="Filtrar"><i class="bi bi-funnel"></i><span class="d-md-none"> Filtrar</span></button>
+    </div>
+  </div>
+  {% if filtrando %}<div class="mt-2 small"><a href="{{ url_for('ti.equipamentos') }}"><i class="bi bi-x-circle"></i> Limpar filtros</a></div>{% endif %}
+</form>
+
+<form method="post" action="{{ url_for('ti.etiquetas') }}" target="_blank" class="card shadow-sm tabela-cartao" data-form-etiquetas>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="tabela-barra">
+    <label class="marcar"><input type="checkbox" class="form-check-input" data-marcar-todos {{ 'disabled' if not equipamentos }}> Marcar todos</label>
+    <span class="text-body-secondary small">{{ equipamentos|length }} equipamento(s){% if filtrando %} no filtro{% endif %}</span>
+    <div class="d-flex gap-2 ms-auto flex-wrap">
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ti.equipamentos_exportar') }}"><i class="bi bi-download"></i> Exportar CSV</a>
+      <button class="btn btn-sm btn-primary" type="submit" data-imprimir-sel disabled><i class="bi bi-printer"></i> Imprimir etiquetas <span data-n-sel></span></button>
+    </div>
+  </div>
+  <div class="table-responsive">
+  <table class="table table-hover align-middle mb-0 tabela-inv">
+    <thead class="cab-tabela"><tr><th class="chk"><span class="visually-hidden">Selecionar</span></th><th>Equipamento</th><th>Modelo</th><th>Setor e local</th><th>IP</th><th>Garantia</th><th class="text-center">Chamados<br><span class="fw-normal small">(6 meses)</span></th></tr></thead>
+    <tbody>
+      {% for e in equipamentos %}
+      <tr class="linha-link {{ 'inativo' if not e.ativo }}" data-href="{{ url_for('ti.equipamento', codigo=e.codigo) }}">
+        <td class="chk"><label class="chk-area"><input type="checkbox" class="form-check-input" name="c" value="{{ e.codigo }}" aria-label="Selecionar {{ e.codigo }}"></label></td>
+        <td data-rot="Equipamento">
+          <a class="eq-cel" href="{{ url_for('ti.equipamento', codigo=e.codigo) }}">{{ eq_icone(e.tipo) }}<span class="eq-cel-txt"><b>{{ e.nome }}</b><span class="text-body-secondary">{{ e.codigo }} · {{ tipo_info(e.tipo).rotulo }}{% if not e.ativo %} · <span class="selo st-neutro">desativado</span>{% endif %}</span></span></a>
+        </td>
+        <td data-rot="Modelo">{{ e.modelo or '—' }}</td>
+        <td data-rot="Setor e local">{{ [e.setor, e.local]|select|join(' · ') or '—' }}</td>
+        <td data-rot="IP" class="font-monospace small">{{ e.ip or '—' }}</td>
+        <td data-rot="Garantia">{% if not e.garantia %}<span class="text-body-tertiary">—</span>{% elif garantia_vencida(e.garantia) %}<span class="selo st-alerta">vencida</span>{% else %}<span class="text-nowrap">até {{ e.garantia|dia }}</span>{% endif %}</td>
+        <td data-rot="Chamados" class="text-center">
+          <span class="num-chamados">{{ e.seis_meses or 0 }}</span>
+          {% if e.abertos %}<a class="selo st-pendente" href="{{ url_for('ti.chamados', equip=e.codigo, filtro='abertos') }}">{{ e.abertos }} aberto{{ 's' if e.abertos > 1 }}</a>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="vazio text-center py-5">
+        {% if filtrando %}
+          <i class="bi bi-search display-6 d-block mb-2"></i>Nenhum equipamento com esse filtro. <a href="{{ url_for('ti.equipamentos') }}">Limpar filtros</a>
+        {% else %}
+          <i class="bi bi-qr-code display-5 d-block mb-2"></i>
+          <b class="d-block mb-1">Nenhum equipamento cadastrado ainda</b>
+          <span class="text-body-secondary d-block mb-3">Cadastre um por um ou importe a planilha com todos de uma vez. Cada um ganha o código TI-0001, TI-0002… e a etiqueta para imprimir.</span>
+          <a class="btn btn-primary" href="{{ url_for('ti.equipamento_novo') }}"><i class="bi bi-plus-lg"></i> Cadastrar o primeiro</a>
+          <a class="btn btn-outline-secondary" href="{{ url_for('ti.equipamentos_importar') }}"><i class="bi bi-filetype-csv"></i> Importar planilha</a>
+        {% endif %}
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="tabela-rodape small text-body-secondary">
+    <span>Tamanho da etiqueta:</span>
+    <label><input type="radio" class="form-check-input" name="tamanho" value="g" checked> grande (2 por linha, ~8,8 cm)</label>
+    <label><input type="radio" class="form-check-input" name="tamanho" value="p"> pequena (3 por linha, ~6 cm, para monitor)</label>
+  </div>
+</form>
+{% endblock %}

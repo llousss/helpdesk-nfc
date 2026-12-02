@@ -1,0 +1,14 @@
+{# Nome/e-mail lembrados no navegador (celular.js). email_obrigatorio=False no "+1". #}
+<div class="cel-identidade" data-bloco-identidade {{ 'data-com-erro' if erros }}>
+  <div class="cel-id-salva" hidden>
+    <i class="bi bi-person-circle"></i>
+    <span class="cel-id-txt"><span>Você: <b data-id-nome></b></span><small data-id-email></small></span>
+    <button type="button" class="cel-link" data-id-trocar>trocar</button>
+  </div>
+  <div class="cel-id-campos">
+    <label class="cel-campo"><span>Seu nome</span>
+      <input name="nome" autocomplete="name" autocapitalize="words" required maxlength="80" value="{{ valores.nome or (colaborador.nome if colaborador else '') }}"></label>
+    <label class="cel-campo"><span>Seu e-mail {% if email_obrigatorio %}<i>para receber a confirmação</i>{% else %}<i>(opcional) para saber quando resolver</i>{% endif %}</span>
+      <input name="email" type="email" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="Ex.: nome@empresa.exemplo" inputmode="email" autocomplete="email" autocapitalize="off" {{ 'required' if email_obrigatorio }} maxlength="120" value="{{ valores.email or (colaborador.email if colaborador else '') }}"></label>
+  </div>
+</div>

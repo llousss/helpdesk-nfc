@@ -1,0 +1,67 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}{{ m.hostname }} · Dispositivo{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('ti.dispositivos') }}"><i class="bi bi-arrow-left"></i> Dispositivos</a>
+
+<div class="cab">
+  <div class="cab-eq">
+    <span class="eq-ic grande"><i class="bi bi-cpu"></i></span>
+    <div>
+      <p class="sobre font-monospace mb-0">{{ m.id[:8] }} · registrado {{ m.criado_em|quando }}</p>
+      <h1 class="h3 mb-1">{{ m.hostname }}</h1>
+      <p class="text-body-secondary mb-0">{{ m.so or 'Windows' }}{% if m.usuario %} · {{ m.usuario }}{% endif %}{% if m.ultimo_ip %} · <span class="font-monospace">{{ m.ultimo_ip }}</span>{% endif %}</p>
+    </div>
+  </div>
+  <div class="cab-acoes">
+    {% if eq %}<a class="btn btn-outline-secondary" href="{{ url_for('ti.equipamento', codigo=eq.codigo) }}#maquina"><i class="bi bi-pc-display"></i> Ficha de {{ eq.codigo }}</a>{% endif %}
+    {% if pode('agente.gerenciar') and not m.revogado_em %}
+    <form method="post" action="{{ url_for('admin.dispositivo_revogar', dispositivo_id=m.id) }}" data-confirmar="Revogar {{ m.hostname }}? O agente desta máquina para de mandar dados (para voltar, só reinstalando com um código novo).">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-danger"><i class="bi bi-slash-circle"></i> Revogar</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if not m.revogado_em %}
+<section class="card shadow-sm mb-3 {{ 'borda-alerta' if not eq }}">
+  <div class="card-body">
+    {% if eq %}
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <i class="bi bi-link-45deg fs-5"></i>
+      <span class="flex-grow-1">Ligada ao equipamento <a href="{{ url_for('ti.equipamento', codigo=eq.codigo) }}"><b>{{ eq.codigo }}</b> · {{ eq.nome }}</a> <span class="text-body-secondary">({{ eq.setor }}){% if m.vinculado_por %} por {{ m.vinculado_por }}, {{ m.vinculado_em|quando }}{% endif %}</span></span>
+      {% if pode('agente.vincular') %}
+      <form method="post" action="{{ url_for('ti.dispositivo_desvincular', dispositivo_id=m.id) }}" data-confirmar="Desligar {{ m.hostname }} de {{ eq.codigo }}?">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-secondary">Desvincular</button>
+      </form>
+      {% endif %}
+    </div>
+    {% else %}
+    <h2 class="h6 fw-bold"><i class="bi bi-link-45deg"></i> Qual equipamento é esta máquina?</h2>
+    <p class="small text-body-secondary">Ligue uma vez e os dados do agente aparecem na ficha do equipamento (aba Máquina), junto dos chamados.</p>
+    {% if pode('agente.vincular') %}
+    {% for s in sugestoes %}
+    <form method="post" action="{{ url_for('ti.dispositivo_vincular', dispositivo_id=m.id) }}" class="sugestao">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="codigo" value="{{ s.eq.codigo }}">
+      <span class="flex-grow-1"><b>{{ s.eq.codigo }}</b> · {{ s.eq.nome }} <span class="text-body-secondary">· {{ s.eq.setor }} · {{ s.motivo }}</span></span>
+      <button class="btn btn-sm btn-primary"><i class="bi bi-check-lg"></i> É este</button>
+    </form>
+    {% endfor %}
+    <div class="d-flex flex-wrap gap-2 mt-2">
+      <form method="post" action="{{ url_for('ti.dispositivo_vincular', dispositivo_id=m.id) }}" class="d-flex gap-2">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label class="visually-hidden" for="f-cod">Código do equipamento</label>
+        <input id="f-cod" class="form-control form-control-sm font-monospace text-uppercase" name="codigo" placeholder="TI-0042" maxlength="20" required style="max-width: 9rem">
+        <button class="btn btn-sm btn-outline-primary">Ligar</button>
+      </form>
+      {% if pode('equipamento.editar') %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ti.dispositivo_cadastrar', dispositivo_id=m.id) }}"><i class="bi bi-plus-lg"></i> Cadastrar como equipamento</a>{% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% include '_maquina.html' %}
+{% endblock %}

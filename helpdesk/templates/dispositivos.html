@@ -1,0 +1,82 @@
+{% extends 'base_ti.html' %}
+{% from '_macros.html' import kpi, eq_icone with context %}
+{% block titulo %}Dispositivos{% endblock %}
+{% block conteudo %}
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Dispositivos</h1>
+    <p class="text-body-secondary mb-0">Máquinas com o agente instalado: inventário automático e saúde, atualizados sozinhos.</p>
+  </div>
+  <div class="cab-acoes">
+    <a class="btn btn-outline-secondary" href="{{ url_for('colaborador.ajuda_agente') }}" target="_blank" rel="noopener"><i class="bi bi-shield-lock"></i> O que o agente coleta</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('ti.acoes_fila') }}"><i class="bi bi-joystick"></i> Ações remotas</a>
+    {% if pode('agente.gerenciar') %}<a class="btn btn-primary" href="{{ url_for('admin.agente') }}"><i class="bi bi-plus-lg"></i> Instalar em uma máquina</a>{% endif %}
+  </div>
+</div>
+
+{% if modo == 'desligado' %}
+<div class="alert alert-warning d-flex gap-2"><i class="bi bi-pause-circle"></i><span>O agente está <b>desligado</b> neste servidor (<span class="font-monospace">AGENTE_MODO=desligado</span>): as máquinas não conseguem mandar dados. Veja <span class="font-monospace">docs/agente.md</span>.</span></div>
+{% endif %}
+
+<div class="kpis">
+  {{ kpi('Online agora', resumo.online, 'de ' ~ resumo.total ~ ' máquina(s)', 'kpi-ok' if resumo.total and resumo.online == resumo.total else '', 'wifi') }}
+  {{ kpi('Sem contato', resumo.offline, 'há mais de ' ~ cfg.offline_dias ~ ' dias', 'kpi-alerta' if resumo.offline else '', 'wifi-off') }}
+  {{ kpi('Com alerta', resumo.alertas, 'disco, antivírus, defeito', 'kpi-alerta' if resumo.alertas else 'kpi-ok', 'exclamation-triangle') }}
+  {{ kpi('Sem equipamento', resumo.sem_vinculo, 'ligue cada máquina ao TI-xxxx', 'kpi-alerta' if resumo.sem_vinculo else '', 'link-45deg') }}
+</div>
+
+<form class="filtros card card-body shadow-sm mb-3" method="get" role="search">
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-md-6">
+      <label class="form-label small fw-semibold mb-1" for="f-q">Buscar</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input id="f-q" type="search" name="q" class="form-control" value="{{ busca }}" placeholder="Nome da máquina, usuário, IP, série, TI-xxxx...">
+      </div>
+    </div>
+    <div class="col-8 col-md-4">
+      <label class="form-label small fw-semibold mb-1" for="f-sit">Mostrar</label>
+      <select id="f-sit" name="situacao" class="form-select" data-auto-enviar>
+        {% for k, rot in SITUACOES.items() %}<option value="{{ k }}" {{ 'selected' if situacao == k }}>{{ rot }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-4 col-md-2"><button class="btn btn-primary w-100" type="submit"><i class="bi bi-funnel"></i> Filtrar</button></div>
+  </div>
+  {% if busca or situacao != 'todos' %}<div class="mt-2 small"><a href="{{ url_for('ti.dispositivos') }}"><i class="bi bi-x-circle"></i> Limpar filtros</a></div>{% endif %}
+</form>
+
+<div class="card shadow-sm tabela-cartao">
+  <div class="table-responsive">
+  <table class="table table-hover align-middle mb-0 tabela-inv">
+    <thead class="cab-tabela"><tr><th>Máquina</th><th>Equipamento</th><th>Windows</th><th>Disco</th><th>Antivírus</th><th>Último contato</th><th>Agente</th></tr></thead>
+    <tbody>
+    {% for d in dispositivos %}
+      <tr class="linha-link" data-href="{{ url_for('ti.dispositivo', dispositivo_id=d.id) }}">
+        <td data-rot="Máquina">
+          <a class="eq-cel" href="{{ url_for('ti.dispositivo', dispositivo_id=d.id) }}"><span class="eq-ic"><i class="bi bi-{{ 'laptop' if d.eq_tipo == 'notebook' else 'pc-display' }}"></i></span>
+          <span class="eq-cel-txt"><b>{{ d.hostname }}</b><span class="text-body-secondary">{{ d.usuario or d.ultimo_ip or '' }}{% if d.alertas %} · <span class="selo st-alerta">{{ d.alertas }} alerta{{ 's' if d.alertas > 1 }}</span>{% endif %}</span></span></a>
+        </td>
+        <td data-rot="Equipamento">{% if d.equipamento_codigo %}<a href="{{ url_for('ti.equipamento', codigo=d.equipamento_codigo) }}#maquina">{{ d.equipamento_codigo }}</a><span class="d-block small text-body-secondary">{{ d.eq_setor or '' }}</span>{% else %}<span class="selo st-pendente">sem vínculo</span>{% endif %}</td>
+        <td data-rot="Windows" class="small">{{ d.so or '—' }}</td>
+        <td data-rot="Disco">{% if d.disco_livre_pct is not none %}<span class="{{ 'text-danger fw-semibold' if d.disco_livre_pct < cfg.disco_min_pct }}">{{ d.disco_livre_pct|round|int }}% livre</span>{% else %}—{% endif %}</td>
+        <td data-rot="Antivírus">{% if d.antivirus_ok == 1 %}<span class="selo st-ok">em dia</span>{% elif d.antivirus_ok == 0 %}<span class="selo st-alerta">problema</span>{% else %}—{% endif %}</td>
+        <td data-rot="Último contato">{% if d.revogado_em %}<span class="selo st-neutro">revogado</span>{% elif d.online %}<span class="selo st-ok"><i class="bi bi-circle-fill" aria-hidden="true"></i> online</span>{% elif d.ultima_vida %}{{ d.ultima_vida|quando }}{% else %}nunca{% endif %}</td>
+        <td data-rot="Agente" class="small font-monospace">{{ d.versao_agente or '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="vazio text-center py-5">
+        {% if busca or situacao != 'todos' %}
+          <i class="bi bi-search display-6 d-block mb-2"></i>Nenhuma máquina com esse filtro. <a href="{{ url_for('ti.dispositivos') }}">Limpar filtros</a>
+        {% else %}
+          <i class="bi bi-cpu display-5 d-block mb-2"></i>
+          <b class="d-block mb-1">Nenhuma máquina com o agente ainda</b>
+          <span class="text-body-secondary d-block mb-3">Gere um código de registro, rode o instalador na máquina e ela aparece aqui em um minuto.</span>
+          {% if pode('agente.gerenciar') %}<a class="btn btn-primary" href="{{ url_for('admin.agente') }}"><i class="bi bi-plus-lg"></i> Instalar na primeira máquina</a>{% endif %}
+        {% endif %}
+      </td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

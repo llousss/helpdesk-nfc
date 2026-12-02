@@ -1,0 +1,42 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Histórico: {{ SECOES[secao] }}{% endblock %}
+{% set ACOES = {'config.original': 'Como estava antes da 1ª mudança', 'config.restaurar': 'Restauração',
+                'config.feriado': 'Feriado incluído', 'config.feriado_remover': 'Feriado removido',
+                'config.sla': 'Prazo salvo', 'config.sla_remover': 'Prazo removido'} %}
+{% block conteudo %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <a class="small text-decoration-none" href="{{ url_for('admin.configuracoes') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Configurações</a>
+    <h1 class="h4 fw-bold mb-1 mt-1">Histórico: {{ SECOES[secao] }}</h1>
+    <p class="text-body-secondary small mb-0">Cada linha é a seção inteira como ficou depois de uma mudança. Restaurar grava aquela versão como a atual (fica uma versão nova; nada se perde).{% if sensivel %} Esta seção pede a confirmação de identidade para restaurar.{% endif %}</p>
+  </div>
+  <form method="get" class="d-flex gap-2 align-items-center">
+    <label class="small text-nowrap" for="sec">Seção</label>
+    <select class="form-select form-select-sm" id="sec" name="secao">{% for k, r in SECOES.items() %}<option value="{{ k }}" {{ 'selected' if k == secao }}>{{ r }}</option>{% endfor %}</select>
+    <button class="btn btn-sm btn-outline-primary">Ver</button>
+  </form>
+</div>
+{% if not versoes %}
+<div class="card shadow-sm"><div class="card-body text-body-secondary">Esta seção ainda não foi mudada pela tela: está com os valores padrão (ou os do .env). A primeira mudança guarda também como estava antes, para dar para voltar.</div></div>
+{% else %}
+<ol class="list-unstyled d-flex flex-column gap-2">
+  {% for v in versoes %}
+  <li class="card shadow-sm"><div class="card-body py-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span class="fw-semibold">#{{ v.id }}</span>
+      <span>{{ v.quando|data_hora }}</span>
+      <span class="text-body-secondary">· {{ v.por or 'sistema' }} · {{ ACOES.get(v.acao, 'Salvo pela tela') }}{% if v.restaurada_de %} (da versão #{{ v.restaurada_de }}){% endif %}</span>
+      {% if v.id == vigente %}<span class="badge text-bg-success">valendo agora</span>{% endif %}
+      {% if v.id != vigente %}
+      <form method="post" class="ms-auto">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="{{ secao }}"><input type="hidden" name="versao_id" value="{{ v.id }}">
+        <button class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Restaurar esta versão</button>
+      </form>
+      {% endif %}
+    </div>
+    <details class="mt-1"><summary class="small">Ver conteúdo</summary><pre class="versao-valor mt-1 mb-0">{{ v.texto }}</pre></details>
+  </div></li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% endblock %}

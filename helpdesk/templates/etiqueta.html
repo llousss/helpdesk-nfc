@@ -1,0 +1,93 @@
+{% extends 'base_celular.html' %}
+{% block titulo %}{{ eq.nome }}{% endblock %}
+{% block conteudo %}
+{% if pode('equipamento.ver') %}
+<a class="cel-ti" href="{{ url_for('ti.equipamento', codigo=eq.codigo) }}">
+  <i class="bi bi-person-badge"></i>
+  <span>Você está logado como TI<b>Ver ficha e histórico do {{ eq.codigo }}</b></span>
+  <i class="bi bi-chevron-right"></i>
+</a>
+{% endif %}
+
+<section class="cel-equip">
+  <span class="cel-equip-ic"><i class="bi bi-{{ tipo_info(eq.tipo).icone }}"></i></span>
+  <div>
+    <h1>{{ eq.nome }}</h1>
+    <p>{{ [eq.setor, eq.local]|select|join(' · ') }}{% if eq.setor or eq.local %} · {% endif %}<span class="cod">{{ eq.codigo }}</span></p>
+  </div>
+</section>
+
+{% for a in incidentes %}
+<div class="cel-incidente cel-incidente-{{ a.nivel }}" role="status">
+  <i class="bi bi-{{ 'exclamation-octagon-fill' if a.nivel == 'critico' else 'megaphone-fill' }}" aria-hidden="true"></i>
+  <div><b>{{ a.titulo }}</b>{% if a.texto %}<span class="pre">{{ a.texto }}</span>{% endif %}
+    <small>O TI já sabe e está cuidando. Se for o mesmo problema, não precisa abrir chamado.</small></div>
+</div>
+{% endfor %}
+
+{% if erros %}
+<div class="cel-erros" role="alert">
+  <i class="bi bi-exclamation-triangle-fill"></i>
+  <ul>{% for e in erros %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if abertos %}
+<section class="cel-aberto" aria-labelledby="tit-aberto">
+  <div class="cel-aberto-topo">
+    <i class="bi bi-exclamation-circle-fill"></i>
+    <b id="tit-aberto">{% if abertos|length == 1 %}Já existe um chamado aberto para este equipamento{% else %}Este equipamento já tem {{ abertos|length }} chamados abertos{% endif %}</b>
+  </div>
+  <form method="post" action="{{ url_for('publico.etiqueta_mais_um', codigo=eq.codigo) }}" data-identidade>
+    {% with email_obrigatorio=False, valores=(valores if foco == 'mais_um' else {}), erros=(erros if foco == 'mais_um' else []) %}{% include '_identidade.html' %}{% endwith %}
+    {% for a in abertos %}
+    {% set n = a.mais_um|length + 1 %}
+    <div class="cel-aberto-item">
+      <div class="cel-aberto-info">
+        <b>#{{ a.id }} · {{ a.problema or a.descricao|truncate(60) }}</b>
+        <span>{{ situacao(a).texto }} · aberto {{ a.data_hora|quando }}</span>
+        <span class="cel-aberto-n"><i class="bi bi-people-fill"></i> {{ n }} {{ 'pessoa relatou' if n == 1 else 'pessoas relataram' }}</span>
+      </div>
+      <button class="cel-btn cel-btn-primario" type="submit" name="chamado" value="{{ a.id }}"><i class="bi bi-plus-lg"></i> Também estou com esse problema</button>
+    </div>
+    {% endfor %}
+  </form>
+  <p class="cel-dica">Assim o TI recebe um chamado só e sabe quantas pessoas foram afetadas.</p>
+</section>
+{% endif %}
+
+{% if abertos %}
+<details class="cel-novo" {{ 'open' if foco == 'novo' }}>
+  <summary class="cel-h2"><span>É outro problema? <b>Abrir chamado novo</b></span><i class="bi bi-chevron-down"></i></summary>
+{% else %}
+<section class="cel-novo">
+  <h2 class="cel-h2">Qual é o problema?</h2>
+{% endif %}
+  <form class="cel-form" method="post" enctype="multipart/form-data" data-identidade action="{{ url_for('publico.etiqueta_abrir', codigo=eq.codigo) }}">
+    <div class="cel-opcoes" role="radiogroup" aria-label="Problema">
+      {% for p in problemas %}
+      <label class="cel-opcao"><input type="radio" name="problema" value="{{ p }}" required {{ 'checked' if valores.problema == p }}><span>{{ p }}</span></label>
+      {% endfor %}
+    </div>
+
+    <label class="cel-campo"><span>Quer contar mais? <i data-desc-dica>(opcional)</i></span>
+      <textarea name="descricao" rows="2" maxlength="1000" placeholder="{{ 'Ex.: o papel enrosca na bandeja 2' if eq.tipo == 'impressora' else 'Ex.: desde quando, o que aparece na tela' }}">{{ valores.descricao or '' }}</textarea></label>
+
+    <label class="cel-foto">
+      <i class="bi bi-camera"></i>
+      <span data-foto-nome>Adicionar foto <i>(opcional)</i></span>
+      <input type="file" name="foto" accept="image/*" class="oculto-acessivel">
+    </label>
+    <img class="cel-foto-previa" alt="Prévia da foto" hidden data-foto-previa>
+
+    {% with email_obrigatorio=True, valores=(valores if foco != 'mais_um' else {}), erros=(erros if foco != 'mais_um' else []) %}{% include '_identidade.html' %}{% endwith %}
+
+    <button class="cel-btn cel-btn-primario" type="submit"><i class="bi bi-send"></i> Abrir chamado</button>
+  </form>
+{% if abertos %}</details>{% else %}</section>{% endif %}
+
+<nav class="cel-rodape">
+  <a href="{{ url_for('publico.abrir_chamado') }}">Não é este equipamento? Abrir chamado comum</a>
+  {% if not usuario %}<a href="{{ url_for('publico.login', proximo=url_for('ti.equipamento', codigo=eq.codigo)) }}">Sou do TI</a>{% endif %}
+</nav>
+{% endblock %}

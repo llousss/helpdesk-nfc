@@ -1,0 +1,236 @@
+{# Relatórios (fase 08): navegação entre abas, filtros, indicadores com comparação, botões de exportação e gráficos
+   acessíveis. Gráfico = <figure> com <figcaption>, desenho com role="img" + aria-label que resume o achado, valores
+   escritos no próprio desenho e a tabela equivalente (as mesmas linhas da exportação) em "Ver como tabela".
+   Sem JavaScript obrigatório: barras e colunas em CSS, cores da paleta em static/relatorios.css. #}
+
+{# ---------------- navegação ---------------- #}
+{% macro navegacao(atual, f=None) -%}
+{% set q = consulta(f) if f and consulta is defined else {} %}
+{% set ranking_dias = f.periodo.atalho if f and f.periodo.atalho in (30, 90, 180, 365) else None %}
+<nav class="abas rel-nav mb-3" aria-label="Relatórios">
+  {% for aba, rotulo, endpoint, icone, permissao in [
+      ('hoje', 'Hoje', 'ti.relatorios', 'speedometer2', 'relatorio.operacional'),
+      ('onde_doi', 'Onde dói', 'ti.relatorios_onde_doi', 'bandaid', 'relatorio.operacional'),
+      ('desempenho', 'Desempenho', 'ti.relatorios_desempenho', 'stopwatch', 'relatorio.operacional'),
+      ('custo', 'Inventário e custo', 'ti.relatorios_custo', 'cash-coin', 'relatorio.todos'),
+      ('ranking', 'Ranking de equipamentos', 'ti.ranking', 'trophy', 'relatorio.operacional')] %}
+  {% if pode(permissao) %}
+  {% if aba == 'ranking' %}{% set href = url_for(endpoint, dias=ranking_dias) if ranking_dias else url_for(endpoint) %}
+  {% elif aba == 'hoje' %}{% set href = url_for(endpoint, setor=q.get('setor'), categoria=q.get('categoria')) %}
+  {% else %}{% set href = url_for(endpoint, **q) %}{% endif %}
+  <a class="aba {{ 'ativo' if aba == atual }}" href="{{ href }}"{% if aba == atual %} aria-current="page"{% endif %}><i class="bi bi-{{ icone }}" aria-hidden="true"></i> {{ rotulo }}</a>
+  {% endif %}
+  {% endfor %}
+</nav>
+{%- endmacro %}
+
+{# ---------------- filtros (GET; o servidor valida e cai no padrão) ---------------- #}
+{% macro filtros(f, endpoint, com_periodo=True) -%}
+{% set p = f.periodo %}
+<div class="rel-filtros">
+  <form method="get" action="{{ url_for(endpoint) }}" class="rel-filtros-form" aria-label="Filtros do relatório">
+    {% if com_periodo %}
+    <div>
+      <label class="form-label small mb-1" for="rf-dias">Período</label>
+      <select class="form-select form-select-sm" id="rf-dias" name="dias" data-auto-enviar>
+        {% if not p.atalho %}<option value="" selected>{{ p.texto }}</option>{% endif %}
+        {% for d in ATALHOS %}<option value="{{ d }}" {{ 'selected' if p.atalho == d }}>Últimos {{ NOMES_ATALHO[d] }}</option>{% endfor %}
+      </select>
+      {% if not p.atalho %}<input type="hidden" name="de" value="{{ p.de.isoformat() }}"><input type="hidden" name="ate" value="{{ p.ate.isoformat() }}">{% endif %}
+    </div>
+    {% endif %}
+    <div>
+      <label class="form-label small mb-1" for="rf-setor">Setor</label>
+      <select class="form-select form-select-sm" id="rf-setor" name="setor" data-auto-enviar>
+        <option value="">Todos os setores</option>
+        {% for s in setores %}<option value="{{ s }}" {{ 'selected' if f.setor == s }}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label small mb-1" for="rf-cat">Categoria</label>
+      <select class="form-select form-select-sm" id="rf-cat" name="categoria" data-auto-enviar>
+        <option value="">Todas as categorias</option>
+        {% for c in CATEGORIAS %}<option value="{{ c.chave }}" {{ 'selected' if f.categoria == c.chave }}>{{ c.rotulo }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="align-self-end"><button class="btn btn-sm btn-outline-primary">Aplicar</button></div>
+  </form>
+  {% if com_periodo %}
+  <details class="rel-datas"{% if not p.atalho %} open{% endif %}>
+    <summary class="small">Escolher as datas</summary>
+    <form method="get" action="{{ url_for(endpoint) }}" class="rel-filtros-form">
+      {% if f.setor %}<input type="hidden" name="setor" value="{{ f.setor }}">{% endif %}
+      {% if f.categoria %}<input type="hidden" name="categoria" value="{{ f.categoria }}">{% endif %}
+      <div><label class="form-label small mb-1" for="rf-de">De</label><input class="form-control form-control-sm" type="date" id="rf-de" name="de" value="{{ p.de.isoformat() }}" required></div>
+      <div><label class="form-label small mb-1" for="rf-ate">Até</label><input class="form-control form-control-sm" type="date" id="rf-ate" name="ate" value="{{ p.ate.isoformat() }}" required></div>
+      <div class="align-self-end"><button class="btn btn-sm btn-outline-primary">Ver estas datas</button></div>
+    </form>
+    <p class="form-text mb-0">No máximo 2 anos de uma vez. Datas no horário local, com os dois dias inclusos.</p>
+  </details>
+  {% endif %}
+</div>
+{% if com_periodo %}
+{% set ant = p.anterior() %}
+<p class="small text-body-secondary rel-periodo">Período: <b>{{ p.texto }}</b> ({{ p.nome }}). Comparado com o período anterior de mesmo tamanho: {{ ant.texto }}.{% if f.setor %} Setor: <b>{{ f.setor }}</b>.{% endif %}{% if f.categoria %} Categoria: <b>{{ rotulo_categoria(f.categoria) }}</b>.{% endif %}</p>
+{% elif f.setor or f.categoria %}
+<p class="small text-body-secondary rel-periodo">Filtrando{% if f.setor %} setor <b>{{ f.setor }}</b>{% endif %}{% if f.categoria %} categoria <b>{{ rotulo_categoria(f.categoria) }}</b>{% endif %}.</p>
+{% endif %}
+{%- endmacro %}
+
+{# ---------------- indicador com comparação (texto + seta; nunca só cor) ---------------- #}
+{% macro kpi_comp(k) -%}
+{% if k.fila is defined and k.fila is not none %}{% set href = url_for('ti.chamados', **k.fila) %}
+{% elif k.destino == 'incidentes' and pode('aviso.publicar') %}{% set href = url_for('ti.avisos') %}
+{% else %}{% set href = None %}{% endif %}
+{% if href %}<a class="kpi-link" href="{{ href }}">{% endif %}
+<div class="kpi {{ k.classe or '' }}">
+  <span class="kpi-rot">{% if k.icone %}<i class="bi bi-{{ k.icone }}" aria-hidden="true"></i>{% endif %}{{ k.rotulo }}</span>
+  <b class="kpi-num">{{ k.valor }}</b>
+  {% if k.sub %}<span class="kpi-sub">{{ k.sub }}</span>{% endif %}
+  {% if k.aviso %}<span class="kpi-sub rel-aviso"><i class="bi bi-info-circle" aria-hidden="true"></i> {{ k.aviso }}</span>{% endif %}
+  {% if k.var %}<span class="rel-var rel-var-{{ k.var.classe }}"><span aria-hidden="true">{{ k.var.texto }}{% if k.var.avaliacao %} · {{ k.var.avaliacao }}{% endif %}</span><span class="visually-hidden">{{ k.var.leitor }}</span></span>{% endif %}
+  {% if href %}<span class="visually-hidden">(abre a fila filtrada)</span>{% endif %}
+</div>
+{% if href %}</a>{% endif %}
+{%- endmacro %}
+
+{# ---------------- exportação ---------------- #}
+{% macro exportar(chave, f) -%}
+{% set q = consulta(f) %}
+<span class="rel-export">
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ti.relatorios_exportar', tabela=chave, formato='csv', **q) }}" aria-label="Baixar “{{ TABELAS[chave].titulo }}” em CSV"><i class="bi bi-filetype-csv" aria-hidden="true"></i> CSV</a>
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ti.relatorios_exportar', tabela=chave, formato='xlsx', **q) }}" aria-label="Baixar “{{ TABELAS[chave].titulo }}” em Excel"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel</a>
+</span>
+{%- endmacro %}
+
+{# ---------------- tabela (as mesmas colunas da exportação) ---------------- #}
+{% macro celula(chave, v) -%}
+{% if v is none or v == '' %}<span class="text-body-tertiary">—</span>
+{% elif chave == 'id' %}<a href="{{ url_for('ti.chamado', chamado_id=v) }}">#{{ v }}</a>
+{% elif chave == 'codigo' and pode('equipamento.ver') %}<a href="{{ url_for('ti.equipamento', codigo=v) }}">{{ v }}</a>
+{% elif v is number %}{{ numero(v) }}
+{% else %}{{ v }}{% endif %}
+{%- endmacro %}
+
+{% macro tabela(chave, linhas, legenda=None, vazio='Nada para mostrar no período.', classe='') -%}
+{% set t = TABELAS[chave] %}
+<div class="table-responsive">
+<table class="table table-sm align-middle rel-tab mb-0 {{ classe }}">
+  <caption>{{ legenda or t.titulo }}</caption>
+  <thead><tr>{% for k, nome in t.colunas %}<th scope="col">{{ nome }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for l in linhas %}
+    <tr>{% for k, nome in t.colunas %}{% set v = l[k] %}{% if loop.first %}<th scope="row" class="fw-normal{{ ' text-end' if v is number and k != 'id' }}">{{ celula(k, v) }}</th>{% else %}<td class="{{ 'text-end' if v is number }}">{{ celula(k, v) }}</td>{% endif %}{% endfor %}</tr>
+  {% else %}
+    <tr><td colspan="{{ t.colunas|length }}" class="text-body-secondary">{{ vazio }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{% macro ver_tabela(chave, linhas) -%}
+<details class="rel-ver-tabela"><summary>Ver como tabela</summary>{{ tabela(chave, linhas) }}</details>
+{%- endmacro %}
+
+{% macro cabecalho(chave, f, titulo=None, nota=None) -%}
+<figcaption class="rel-graf-tit">
+  <span><span class="rel-graf-nome">{{ titulo or TABELAS[chave].titulo }}</span>{% if nota %}<span class="rel-graf-nota">{{ nota }}</span>{% endif %}</span>
+  {{ exportar(chave, f) }}
+</figcaption>
+{%- endmacro %}
+
+{% macro sem_dados(texto) -%}
+<p class="rel-vazio"><i class="bi bi-inbox" aria-hidden="true"></i> {{ texto }}</p>
+{%- endmacro %}
+
+{# ---------------- barras horizontais (rankings) ---------------- #}
+{% macro barras(chave, linhas, rotulo, valor, resumo, f, titulo=None, nota=None, texto=None, vazio='Nada para mostrar no período.', serie='rel-s1') -%}
+<figure class="rel-graf">
+  {{ cabecalho(chave, f, titulo, nota) }}
+  {% set com_valor = linhas|selectattr(valor)|list %}
+  {% if com_valor %}
+  {% set maximo = linhas|map(attribute=valor)|max %}
+  <div class="graf-barras" role="img" aria-label="{{ titulo or TABELAS[chave].titulo }}: {{ resumo }}">
+    {% for l in linhas %}
+    <div class="gb-linha"><span class="gb-rot">{{ l[rotulo] }}</span><span class="gb-trilho"><span class="gb-barra {{ serie }}" style="width: {{ (100 * l[valor] / maximo)|round(1) if maximo else 0 }}%"></span></span><b class="gb-val">{{ l[texto] if texto else numero(l[valor]) }}</b></div>
+    {% endfor %}
+  </div>
+  {{ ver_tabela(chave, linhas) }}
+  {% else %}
+  {{ sem_dados(vazio) }}
+  {% endif %}
+</figure>
+{%- endmacro %}
+
+{# ---------------- colunas (horas, dias) ---------------- #}
+{% macro colunas(chave, linhas, rotulo, valor, resumo, f, titulo=None, nota=None, vazio='Nada para mostrar no período.') -%}
+<figure class="rel-graf">
+  {{ cabecalho(chave, f, titulo, nota) }}
+  {% set maximo = linhas|map(attribute=valor)|max if linhas else 0 %}
+  {% if maximo %}
+  <div class="graf-rolagem">
+    <div class="graf-colunas" role="img" aria-label="{{ titulo or TABELAS[chave].titulo }}: {{ resumo }}" style="--n: {{ linhas|length }}">
+      {% for l in linhas %}
+      <div class="gc-col"><span class="gc-val">{{ numero(l[valor]) if l[valor] else '' }}</span><span class="gc-barra rel-s1" style="height: {{ (85 * l[valor] / maximo)|round(1) }}%"></span><span class="gc-rot">{{ l[rotulo] }}</span></div>
+      {% endfor %}
+    </div>
+  </div>
+  {{ ver_tabela(chave, linhas) }}
+  {% else %}
+  {{ sem_dados(vazio) }}
+  {% endif %}
+</figure>
+{%- endmacro %}
+
+{# ---------------- duas séries: abertos (cheia) × resolvidos (hachurada) ---------------- #}
+{% macro serie_dupla(chave, linhas, resumo, f, titulo=None, nota=None) -%}
+<figure class="rel-graf">
+  {{ cabecalho(chave, f, titulo, nota) }}
+  {% set maximo = [linhas|map(attribute='abertos')|max if linhas else 0, linhas|map(attribute='resolvidos')|max if linhas else 0]|max %}
+  {% if maximo %}
+  <p class="rel-legenda" aria-hidden="true"><span><span class="rel-amostra rel-s1"></span> Abertos (cheia)</span><span><span class="rel-amostra rel-s2"></span> Resolvidos (listrada)</span></p>
+  <div class="graf-rolagem">
+    <div class="graf-colunas graf-grupos" role="img" aria-label="{{ titulo or TABELAS[chave].titulo }}: {{ resumo }}" style="--n: {{ linhas|length }}">
+      {% for l in linhas %}
+      <div class="gc-grupo">
+        <div class="gc-par">
+          <div class="gc-col"><span class="gc-val">{{ l.abertos or '' }}</span><span class="gc-barra rel-s1" style="height: {{ (80 * l.abertos / maximo)|round(1) }}%"></span></div>
+          <div class="gc-col"><span class="gc-val">{{ l.resolvidos or '' }}</span><span class="gc-barra rel-s2" style="height: {{ (80 * l.resolvidos / maximo)|round(1) }}%"></span></div>
+        </div>
+        <span class="gc-rot">{{ l.rotulo }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {{ ver_tabela(chave, linhas) }}
+  {% else %}
+  {{ sem_dados('Nenhum chamado aberto ou resolvido no período.') }}
+  {% endif %}
+</figure>
+{%- endmacro %}
+
+{# ---------------- mapa de calor (dia da semana × hora): já é uma tabela, com o número em cada célula ---------------- #}
+{% macro calor(chave, linhas, maior, f, titulo=None, nota=None) -%}
+<figure class="rel-graf">
+  {{ cabecalho(chave, f, titulo, nota) }}
+  {% if maior %}
+  <div class="table-responsive">
+  <table class="rel-calor">
+    <caption class="visually-hidden">{{ titulo or TABELAS[chave].titulo }}: número de chamados abertos em cada dia da semana e hora (horário local). Células mais escuras têm mais chamados.</caption>
+    <thead><tr><th scope="col"><span class="visually-hidden">Dia</span></th>{% for h in range(24) %}<th scope="col">{{ '%02d'|format(h) }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for l in linhas %}
+    <tr><th scope="row">{{ l.dia[:3] }}</th>
+      {% for h in range(24) %}{% set n = l['h%02d'|format(h)] %}{% set nivel = 0 if not n else (4 if n == maior else (1 + (3 * n / maior)|int if n < maior else 4)) %}
+      <td class="n{{ [nivel, 4]|min }}">{{ n or '' }}</td>{% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  {{ sem_dados('Sem chamados no período.') }}
+  {% endif %}
+</figure>
+{%- endmacro %}

@@ -1,0 +1,100 @@
+{% macro kpi(rotulo, numero, sub='', classe='', icone=None) -%}
+<div class="kpi {{ classe }}">
+  <span class="kpi-rot">{% if icone %}<i class="bi bi-{{ icone }}"></i>{% endif %}{{ rotulo }}</span>
+  <b class="kpi-num">{{ numero }}</b>
+  {% if sub %}<span class="kpi-sub">{{ sub }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro eq_icone(tipo, grande=False) -%}
+<span class="eq-ic{{ ' grande' if grande }}" title="{{ tipo_info(tipo).rotulo }}"><i class="bi bi-{{ tipo_info(tipo).icone }}"></i></span>
+{%- endmacro %}
+
+{% macro eq_celula(codigo, nome, tipo, setor='') -%}
+<a class="eq-cel" href="{{ url_for('ti.equipamento', codigo=codigo) }}">
+  {{ eq_icone(tipo) }}
+  <span class="eq-cel-txt"><b>{{ nome or codigo }}</b><span class="text-body-secondary">{{ codigo }}{% if setor %} · {{ setor }}{% endif %}</span></span>
+</a>
+{%- endmacro %}
+
+{% macro selo(status) -%}
+{% if status == 'Pendente' %}<span class="selo st-pendente">Pendente</span>
+{% elif status == 'Em Andamento' %}<span class="selo st-andamento">Em andamento</span>
+{% elif status == 'Aguardando Colaborador' %}<span class="selo st-aguardando" title="O TI pediu uma resposta a quem abriu">Aguardando colaborador</span>
+{% elif status == 'Concluído' %}<span class="selo st-concluido">Concluído</span>
+{% else %}<span class="selo">{{ status }}</span>{% endif %}
+{%- endmacro %}
+
+{# Pictogramas da etiqueta: traço preto, legíveis em impressão P&B. #}
+{% macro simbolo_aproximar() -%}
+<svg class="etq-pic" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="13" height="24" rx="2.5"/><path d="M10 24.5h3"/><path d="M22 12a6 6 0 0 1 0 8"/><path d="M25.5 8.5a11 11 0 0 1 0 15"/></svg>
+{%- endmacro %}
+
+{% macro simbolo_camera() -%}
+<svg class="etq-pic" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a3 3 0 0 1 3-3h3.5l2-3h7l2 3H25a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><circle cx="16" cy="17.5" r="5"/></svg>
+{%- endmacro %}
+
+{# Etiqueta do equipamento: código na faixa escura e as duas formas de abrir o chamado — aproximar o celular
+   (o círculo marca onde a tag NFC é colada) ou apontar a câmera para o QR. #}
+{% macro etiqueta(e) -%}
+<div class="etiqueta">
+  <div class="etq-faixa"><span class="etq-codigo">{{ e.codigo }}</span></div>
+  <div class="etq-modos">
+    <div class="etq-modo">
+      <div class="etq-alvo" title="Área da tag NFC">{{ simbolo_aproximar() }}<span class="etq-nfc-txt">NFC</span></div>
+      <span class="etq-rot">{{ simbolo_aproximar() }} Aproxime</span>
+    </div>
+    <span class="etq-ou">ou</span>
+    <div class="etq-modo">
+      <div class="etq-qr" role="img" aria-label="QR Code para {{ url_etiqueta(e.codigo) }}">{{ qr(e.codigo) }}</div>
+      <span class="etq-rot">{{ simbolo_camera() }} Câmera</span>
+    </div>
+  </div>
+</div>
+{%- endmacro %}
+
+{# Botões de status de um chamado (usados na lista e na ficha). volta = para onde voltar depois. #}
+{% macro acoes_status(c, volta) -%}
+<div class="acoes-status">
+  {% if c.status == 'Pendente' %}
+  <form method="post" action="{{ url_for('ti.mudar_status', id=c.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="volta" value="{{ volta }}">
+    <button class="btn btn-sm btn-light border" name="status" value="Em Andamento" title="Avisa quem abriu que o chamado está em análise"><i class="bi bi-play-fill"></i> Iniciar</button>
+  </form>
+  {% endif %}
+  {% if c.status != 'Concluído' %}
+  <details class="concluir">
+    <summary class="btn btn-sm btn-success"><i class="bi bi-check2"></i> Concluir</summary>
+    <form method="post" action="{{ url_for('ti.mudar_status', id=c.id) }}" class="concluir-pop">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="volta" value="{{ volta }}">
+      <label class="form-label small fw-semibold mb-1" for="sol-{{ c.id }}">O que foi feito? <span class="text-body-secondary fw-normal">(vai no e-mail e na ficha)</span></label>
+      <textarea class="form-control form-control-sm" id="sol-{{ c.id }}" name="solucao" rows="2" maxlength="1000" placeholder="Ex.: toner trocado">{{ c.solucao or '' }}</textarea>
+      <button class="btn btn-sm btn-success mt-2 w-100" name="status" value="Concluído"><i class="bi bi-check2-circle"></i> Concluir chamado #{{ c.id }}</button>
+      {% set n = 1 + c.mais_um|length %}
+      <div class="form-text">{% if n > 1 %}{{ n }} pessoas recebem o aviso por e-mail.{% else %}Quem abriu recebe o aviso por e-mail.{% endif %}</div>
+    </form>
+  </details>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# ---------------- console do TI (fase 03) ---------------- #}
+{% macro prio(p, motivo=None) -%}
+<span class="prio prio-{{ p or 'normal' }}"{% if motivo %} title="{{ motivo }}"{% endif %}>{{ {'critica': 'Crítica', 'alta': 'Alta', 'normal': 'Normal', 'baixa': 'Baixa'}[p or 'normal'] }}</span>
+{%- endmacro %}
+
+{# Barra do SLA: cor pelo estado, texto curto ("resposta em 25 min", "resolução atrasada 2 h"). #}
+{% macro sla_barra(s, compacto=False) -%}
+{% if s %}{% set p = s.principal %}
+<div class="sla {{ sla_classe(s) }}{{ ' sla-compacto' if compacto }}" title="{{ 'Primeira resposta' if s.tipo == 'resposta' else 'Resolução' }}: {{ sla_minutos(p.usado) }} usados de {{ sla_minutos(p.alvo) }} úteis{% if p.prazo %} · prazo {{ p.prazo|data_hora }}{% endif %}">
+  <span class="sla-trilho" aria-hidden="true"><span class="sla-cheio" style="width: {{ [p.pct, 100]|min }}%"></span></span>
+  <span class="sla-txt">{% if p.estado == 'estourado' %}<i class="bi bi-alarm-fill"></i> {% elif p.estado == 'risco' %}<i class="bi bi-hourglass-bottom"></i> {% elif p.estado == 'pausado' %}<i class="bi bi-pause-circle"></i> {% endif %}{{ sla_resumo(s) }}</span>
+</div>
+{% else %}<span class="text-body-tertiary small">—</span>{% endif %}
+{%- endmacro %}
+
+{% macro iniciais(nome) -%}
+{% set partes = (nome or '?').split() %}<span class="avatar" title="{{ nome }}" aria-hidden="true">{{ partes[0][0]|upper }}{{ partes[-1][0]|upper if partes|length > 1 }}</span>
+{%- endmacro %}

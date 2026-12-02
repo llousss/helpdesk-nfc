@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-tema-fixo data-bs-theme="light">
+<head>
+{% include '_head.html' %}
+<link href="{{ url_for('static', filename='cartaz.css') }}" rel="stylesheet">
+<title>Cartaz para os setores · HelpDesk TI</title>
+</head>
+<body class="pg-cartaz">
+<div class="cz-barra nao-imprimir">
+  <div class="cz-barra-topo">
+    <div>
+      <h1 class="h4 mb-1">Cartaz para os setores</h1>
+      <p class="text-body-secondary mb-0">Folha A4 em pé, pensada para imprimir em preto e branco e colar perto dos equipamentos.
+        Na janela de impressão: <b>escala 100%</b> (não “ajustar à página”) e margens <b>padrão</b>.</p>
+    </div>
+    <div class="cz-barra-acoes">
+      <a class="btn btn-outline-secondary" href="{{ url_for('ti.etiquetas') }}"><i class="bi bi-arrow-left"></i> Etiquetas</a>
+      <button class="btn btn-primary" type="button" data-imprimir><i class="bi bi-printer"></i> Imprimir</button>
+    </div>
+  </div>
+  <form method="get" action="{{ url_for('ti.cartaz') }}" class="cz-opcoes">
+    <div>
+      <label class="form-label" for="cz-setor">Setor <span class="text-body-secondary">(opcional)</span></label>
+      <input class="form-control" id="cz-setor" name="setor" value="{{ setor }}" maxlength="{{ limite_setor }}" placeholder="Ex.: Faturamento">
+    </div>
+    <div>
+      <label class="form-label" for="cz-contato">Contato do TI <span class="text-body-secondary">(opcional)</span></label>
+      <input class="form-control" id="cz-contato" name="contato" value="{{ contato }}" maxlength="{{ limite_contato }}" placeholder="Ex.: ramal 2040 · WhatsApp (11) 99999-0000">
+    </div>
+    <div>
+      <label class="form-label" for="cz-tamanho">QR do portal</label>
+      <select class="form-select" id="cz-tamanho" name="tamanho">
+        {% for k, nome in tamanhos.items() %}<option value="{{ k }}" {{ 'selected' if k == tamanho }}>{{ nome|capitalize }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="cz-opcoes-btn">
+      <button class="btn btn-outline-primary" type="submit"><i class="bi bi-arrow-repeat"></i> Atualizar cartaz</button>
+    </div>
+  </form>
+  <p class="small text-body-secondary mt-2 mb-0">O QR e o endereço levam ao portal: <code>{{ url_portal_cartaz }}</code>
+    {%- if prazo_resposta %} · prazo de primeira resposta (prioridade normal): <b>{{ prazo_resposta }}</b>{% else %} · sem prazo de SLA para a prioridade normal: o cartaz usa texto genérico{% endif %}.</p>
+</div>
+
+<main class="cz-folha qr-{{ tamanho }}" aria-label="Cartaz: como abrir um chamado no TI">
+  <header class="cz-topo">
+    <img class="cz-logo" src="{{ url_for('static', filename='icone.svg') }}" alt="Suporte TI">
+    <div class="cz-titulos">
+      <p class="cz-selo">TI{% if setor %} — Setor {{ setor }}{% else %} — Suporte{% endif %}</p>
+      <h2 class="cz-titulo">Precisa do TI?<br>Abra um chamado.</h2>
+      <p class="cz-sub">É rápido, fica registrado e você acompanha tudo até resolver.</p>
+    </div>
+  </header>
+
+  <p class="cz-jeitos">Escolha um dos 3 jeitos:</p>
+
+  <ol class="cz-passos">
+    <li class="cz-passo">
+      <span class="cz-num" aria-hidden="true">1</span>
+      <span class="cz-picto" aria-hidden="true"><i class="bi bi-phone"></i><i class="bi bi-qr-code-scan cz-picto-mini"></i></span>
+      <div class="cz-texto">
+        <h3>O problema é num equipamento?</h3>
+        <p>Procure a <b>etiqueta do TI</b> colada nele. <b>Aproxime o celular</b> da etiqueta (NFC) ou
+          <b>aponte a câmera</b> para o QR Code dela.</p>
+        <p class="cz-dica">O chamado já sai com o equipamento certo: é só dizer o que está acontecendo.</p>
+      </div>
+    </li>
+
+    <li class="cz-passo cz-passo-qr">
+      <span class="cz-num" aria-hidden="true">2</span>
+      <span class="cz-picto" aria-hidden="true"><i class="bi bi-phone"></i></span>
+      <div class="cz-texto">
+        <h3>Pelo celular</h3>
+        <p><b>Aponte a câmera para este QR Code</b> e toque no link que aparecer.</p>
+        <p>No portal, toque em <b>Abrir chamado</b>, conte o problema e, se ajudar, mande uma foto.</p>
+        <p class="cz-dica">Use o Wi-Fi da empresa.</p>
+      </div>
+      <figure class="cz-qr">
+        {{ qr_portal }}
+        <figcaption>Aponte a câmera<span class="visually-hidden">: QR Code que abre {{ endereco }}</span></figcaption>
+      </figure>
+    </li>
+
+    <li class="cz-passo">
+      <span class="cz-num" aria-hidden="true">3</span>
+      <span class="cz-picto" aria-hidden="true"><i class="bi bi-pc-display-horizontal"></i></span>
+      <div class="cz-texto">
+        <h3>Pelo computador</h3>
+        <p>Abra o navegador e digite o endereço:</p>
+        <p class="cz-endereco">{{ endereco }}</p>
+      </div>
+    </li>
+  </ol>
+
+  <section class="cz-depois" aria-labelledby="cz-depois-titulo">
+    <h3 id="cz-depois-titulo">Depois de abrir, o que acontece</h3>
+    <ul>
+      <li><i class="bi bi-envelope-check" aria-hidden="true"></i>
+        <span>Você recebe a <b>confirmação por e-mail</b>, com o número do chamado.</span></li>
+      <li><i class="bi bi-stopwatch" aria-hidden="true"></i>
+        <span>{% if prazo_resposta %}O TI dá a <b>primeira resposta em até {{ prazo_resposta }}</b>{% if expediente %} ({{ expediente }}){% endif %}.
+          {%- else %}O TI <b>responde o quanto antes</b>, por ordem de urgência{% if expediente %} ({{ expediente }}){% endif %}.{% endif %}</span></li>
+      <li><i class="bi bi-inboxes" aria-hidden="true"></i>
+        <span>Acompanhe em <b>Meus chamados</b>, no portal: lá aparece cada passo do atendimento.</span></li>
+      <li><i class="bi bi-chat-dots" aria-hidden="true"></i>
+        <span>O TI pode <b>pedir mais informações</b>. Responda em Meus chamados: o atendimento continua de onde parou.</span></li>
+      <li><i class="bi bi-check2-circle" aria-hidden="true"></i>
+        <span>Quando resolver, você recebe um aviso para <b>confirmar que ficou bom</b> e <b>avaliar o atendimento</b>.</span></li>
+    </ul>
+  </section>
+
+  <footer class="cz-rodape">
+    {% if contato %}
+    <p class="cz-contato"><i class="bi bi-telephone" aria-hidden="true"></i> <span>Urgente, com tudo parado? Abra o chamado e avise: <b>{{ contato }}</b></span></p>
+    {% else %}
+    <p class="cz-contato"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <span>Urgente, com tudo parado? Abra o chamado e <b>diga isso na descrição</b>: o TI prioriza.</span></p>
+    {% endif %}
+    <p class="cz-assina">HelpDesk TI</p>
+  </footer>
+</main>
+<script src="{{ url_for('static', filename='helpdesk.js') }}"></script>
+</body>
+</html>

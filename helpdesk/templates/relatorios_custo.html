@@ -1,0 +1,85 @@
+{% extends 'base_ti.html' %}
+{% from '_relatorios.html' import navegacao, filtros, kpi_comp, barras, tabela, exportar, sem_dados with context %}
+{% block titulo %}Relatórios · Inventário e custo{% endblock %}
+{% block cabeca %}<link href="{{ url_for('static', filename='relatorios.css') }}" rel="stylesheet">{% endblock %}
+{% block conteudo %}
+<div class="cab rel-cab">
+  <div>
+    <h1 class="h3 mb-1">Relatórios</h1>
+    <p class="text-body-secondary mb-0">Inventário e custo: quanto custa o equipamento parado, o que está fora da garantia ou da vida útil e quando vale pensar em troca.</p>
+  </div>
+</div>
+{{ navegacao(aba, f) }}
+{{ filtros(f, 'ti.relatorios_custo') }}
+
+{% if d.sem_custo %}
+<div class="alert alert-warning small d-flex gap-2 align-items-start" role="status">
+  <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+  <span>Sem custo por hora parada para: <b>{{ d.sem_custo|join(', ') }}</b>. Esses equipamentos aparecem com “—” no custo.
+  {% if pode('config.gerenciar') %}<a href="{{ url_for('admin.configuracoes') }}#custos">Informar o custo por hora em Configurações</a>.{% endif %}</span>
+</div>
+{% endif %}
+
+<section aria-labelledby="t-numeros">
+  <h2 id="t-numeros" class="visually-hidden">Números do período</h2>
+  <div class="kpis rel-kpis">{% for k in d.kpis %}{{ kpi_comp(k) }}{% endfor %}</div>
+  <p class="small text-body-secondary">Custo <b>estimado</b>: horas úteis em que o equipamento ficou com chamado aberto (da abertura à conclusão, recortadas ao período) × o custo por hora do tipo, definido em Configurações. A sugestão de troca aparece com {{ d.cfg.troca_min_chamados }}+ chamados e garantia ou vida útil vencida, ou quando o custo parado chega a {{ d.cfg.troca_pct_custo }}% do valor de compra.</p>
+</section>
+
+<div class="rel-grade">
+  <section class="card shadow-sm rel-largo" aria-labelledby="t-troca"><div class="card-body">
+    <h2 id="t-troca" class="h6 fw-bold">Sugestões de troca</h2>
+    {% if d.sugestoes %}
+    <ul class="list-unstyled rel-lista">
+      {% for r in d.sugestoes %}
+      <li><a class="fw-semibold" href="{{ url_for('ti.equipamento', codigo=r.codigo) }}">{{ r.equipamento }} ({{ r.codigo }})</a>: {{ r.justificativa }}.</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ sem_dados('Nenhum equipamento passou da regra de troca neste período.') }}
+    {% endif %}
+  </div></section>
+
+  <section class="card shadow-sm rel-largo" aria-labelledby="t-custo"><div class="card-body">
+    <div class="rel-graf-tit"><h2 id="t-custo" class="h6 fw-bold m-0">Custo do tempo parado por equipamento</h2>{{ exportar('custo_equipamentos', f) }}</div>
+    {% set linhas = d.tabelas.custo_equipamentos %}
+    {% if linhas %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle rel-tab mb-0">
+      <caption>Equipamentos com chamado no período, do maior custo parado para o menor</caption>
+      <thead><tr><th scope="col">Equipamento</th><th scope="col" class="text-end">Chamados</th><th scope="col" class="text-end">Parado (úteis)</th><th scope="col" class="text-end">Custo parado</th><th scope="col">Garantia</th><th scope="col">Idade / vida útil</th><th scope="col">Troca?</th></tr></thead>
+      <tbody>
+      {% for r in linhas %}
+      <tr>
+        <th scope="row" class="fw-normal"><a href="{{ url_for('ti.equipamento', codigo=r.codigo) }}">{{ r.equipamento }}</a> <span class="small text-body-secondary">{{ r.codigo }} · {{ r.tipo }}{% if r.setor %} · {{ r.setor }}{% endif %}</span></th>
+        <td class="text-end">{{ numero(r.chamados) }}</td>
+        <td class="text-end">{{ texto_uteis(r.minutos_parado) }}</td>
+        <td class="text-end">{{ reais(r.custo_parado_centavos) }}{% if r.pct_compra is not none %} <span class="small text-body-secondary">({{ r.pct_compra }}% da compra)</span>{% endif %}</td>
+        <td>{% if r.garantia_vencida %}<span class="selo st-alerta">{{ r.garantia }}</span>{% else %}{{ r.garantia }}{% endif %}</td>
+        <td>{% if r.idade_meses is not none %}{{ r.idade_meses }} meses{% else %}—{% endif %}{% if r.vida_util_meses %} / {{ r.vida_util_meses }}{% if r.vida_vencida %} <span class="selo st-alerta">vencida</span>{% endif %}{% endif %}</td>
+        <td>{% if r.sugerir_troca %}<span class="selo st-alerta">Avaliar troca</span>{% else %}Não{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    {{ sem_dados('Nenhum equipamento com chamado neste período. Os chamados abertos pela etiqueta (QR/NFC) entram aqui.') }}
+    {% endif %}
+  </div></section>
+
+  <section class="card shadow-sm"><div class="card-body">
+    {{ barras('consumo_suprimento', d.tabelas.consumo_suprimento, 'suprimento', 'total',
+              (d.tabelas.consumo_suprimento[0].suprimento ~ ' foi o mais usado: ' ~ d.tabelas.consumo_suprimento[0].total ~ ' ' ~ d.tabelas.consumo_suprimento[0].unidade ~ ' no período.') if d.tabelas.consumo_suprimento else '',
+              f, titulo='Consumo de suprimentos', nota='Saídas registradas em Suprimentos; a média é por 30 dias.',
+              vazio='Nenhuma saída de suprimento no período. Registre as trocas de toner em Suprimentos.') }}
+  </div></section>
+
+  <section class="card shadow-sm" aria-labelledby="t-cons-eq"><div class="card-body">
+    <div class="rel-graf-tit"><h2 id="t-cons-eq" class="h6 fw-bold m-0">Consumo por equipamento</h2>{{ exportar('consumo_equipamento', f) }}</div>
+    {% if d.tabelas.consumo_equipamento %}
+    {{ tabela('consumo_equipamento', d.tabelas.consumo_equipamento, legenda='Saídas de suprimento por equipamento no período') }}
+    {% else %}{{ sem_dados('Nenhuma saída ligada a equipamento no período.') }}{% endif %}
+  </div></section>
+</div>
+{% endblock %}

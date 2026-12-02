@@ -1,0 +1,59 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Respostas prontas{% endblock %}
+{% block conteudo %}
+{% set SITUACOES = [('', 'Manter a situação'), ('Em Andamento', 'Em andamento'), ('Aguardando Colaborador', 'Pedir resposta (Precisamos de você)')] %}
+<div class="mb-3">
+  <h1 class="h4 fw-bold mb-1">Respostas prontas</h1>
+  <p class="text-body-secondary small mb-0">Aparecem no “Responder” de todo chamado (⚡). Variáveis trocadas na hora:
+    {% for v, d in VARIAVEIS.items() %}<code>{{ v }}</code> {{ d }}{{ ', ' if not loop.last else '.' }}{% endfor %}
+    {% if admin %}As “da equipe” todos usam; só administradores editam.{% else %}As suas só você vê; as da equipe quem edita é um administrador.{% endif %}</p>
+</div>
+
+<details class="card shadow-sm mb-4" {{ 'open' if not macros }}>
+  <summary class="card-body fw-bold"><i class="bi bi-plus-lg"></i> Nova resposta pronta</summary>
+  <form method="post" class="card-body pt-0">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="row g-2">
+      <div class="col-md-6"><label class="form-label small fw-semibold" for="m-tit">Título</label><input class="form-control" id="m-tit" name="titulo" maxlength="80" required placeholder="Ex.: Pedir foto da tela"></div>
+      <div class="col-md-6"><label class="form-label small fw-semibold" for="m-st">Depois de enviar</label><select class="form-select" id="m-st" name="status_depois">{% for v, r in SITUACOES %}<option value="{{ v }}">{{ r }}</option>{% endfor %}</select></div>
+      <div class="col-12"><label class="form-label small fw-semibold" for="m-txt">Texto</label><textarea class="form-control" id="m-txt" name="texto" rows="3" maxlength="4000" required placeholder="Olá, {primeiro_nome}! ..."></textarea></div>
+      <div class="col-12 d-flex flex-wrap gap-3 align-items-center">
+        <label class="form-check"><input class="form-check-input" type="checkbox" name="interna" value="1"> É nota interna (não vai para o colaborador)</label>
+        {% if admin %}<label class="form-check"><input class="form-check-input" type="checkbox" name="equipe" value="1" checked> Da equipe (todos usam)</label>{% endif %}
+        <button class="btn btn-primary ms-auto">Salvar</button>
+      </div>
+    </div>
+  </form>
+</details>
+
+{% for m in macros %}
+<section class="card shadow-sm mb-2">
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <h2 class="h6 fw-bold mb-0">{{ m.titulo }}</h2>
+      <span class="badge {{ 'text-bg-secondary' if m.dono else 'text-bg-primary' }}">{{ 'minha' if m.dono else 'da equipe' }}</span>
+      {% if m.interna %}<span class="badge text-bg-warning"><i class="bi bi-lock-fill"></i> nota interna</span>{% endif %}
+      {% if m.status_depois %}<span class="badge text-bg-light border">→ {{ m.status_depois }}</span>{% endif %}
+    </div>
+    <div class="pre small mt-1 text-body-secondary">{{ m.texto }}</div>
+    {% if pode_editar(m) %}
+    <details class="mt-2 small"><summary>Editar</summary>
+      <form method="post" action="{{ url_for('ti.resposta_editar', macro_id=m.id) }}" class="row g-2 mt-1">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="col-md-6"><input class="form-control form-control-sm" name="titulo" value="{{ m.titulo }}" maxlength="80" required aria-label="Título"></div>
+        <div class="col-md-6"><select class="form-select form-select-sm" name="status_depois" aria-label="Depois de enviar">{% for v, r in SITUACOES %}<option value="{{ v }}" {{ 'selected' if (m.status_depois or '') == v }}>{{ r }}</option>{% endfor %}</select></div>
+        <div class="col-12"><textarea class="form-control form-control-sm" name="texto" rows="3" maxlength="4000" required aria-label="Texto">{{ m.texto }}</textarea></div>
+        <div class="col-12 d-flex gap-2 align-items-center">
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="interna" value="1" {{ 'checked' if m.interna }}> Nota interna</label>
+          <button class="btn btn-sm btn-primary ms-auto">Salvar</button>
+          <button class="btn btn-sm btn-outline-danger" name="acao" value="excluir" formnovalidate data-confirmar="Apagar a resposta pronta “{{ m.titulo }}”?">Apagar</button>
+        </div>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+</section>
+{% else %}
+<p class="text-center text-body-secondary py-4">Nenhuma resposta pronta ainda. Crie as que você mais digita.</p>
+{% endfor %}
+{% endblock %}

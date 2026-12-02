@@ -1,0 +1,34 @@
+{# Botões de ações remotas de uma máquina (ficha do equipamento, tela do dispositivo, lateral do chamado).
+   Variáveis: m (agente.preparar), chamado_id (opcional), compacto (opcional: lateral do chamado). Só mostra o que o
+   papel pode e a política deixa (o servidor confere de novo ao pedir). #}
+{% if pode('remoto.baixo_risco') and not m.revogado_em %}
+{% set pol, lista = acoes_disponiveis() %}
+{% set recentes = acoes_da_maquina(m.id, 3 if compacto else 5) %}
+<div class="acoes-remotas {{ 'compacto' if compacto }}">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h3 class="{{ 'tc-sub mb-0' if compacto else 'maquina-tit mb-0' }}"><i class="bi bi-joystick"></i> Ações remotas</h3>
+    {% if not compacto %}<a class="small ms-auto" href="{{ url_for('ti.acoes_fila') }}">fila de ações</a>{% endif %}
+  </div>
+  {% if not pol.ligado %}
+  <p class="small text-body-secondary mb-2"><i class="bi bi-power"></i> Desligadas pela chave geral{% if pode('agente.gerenciar') %} (<a href="{{ url_for('admin.acoes_politica') }}">Admin › Ações remotas</a>){% endif %}.</p>
+  {% elif not lista %}
+  <p class="small text-body-secondary mb-2">Nenhuma ação liberada para o seu perfil.</p>
+  {% else %}
+  <div class="acoes-botoes">
+    {% for a in lista %}
+    <a class="btn btn-sm btn-outline-{{ 'danger' if a.risco == 'alto' else 'secondary' }}" href="{{ url_for('ti.acao_nova', dispositivo_id=m.id, tipo=a.chave, chamado=chamado_id or None) }}" title="{{ RISCOS[a.risco] }} · {{ a.explicacao }}">
+      <i class="bi bi-{{ a.icone }}" aria-hidden="true"></i> {{ a.nome }}{% if a.risco == 'alto' %} <i class="bi bi-shield-exclamation" aria-label="alto risco"></i>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% if not m.online %}<p class="small text-body-secondary mt-2 mb-0"><i class="bi bi-wifi-off"></i> Máquina offline: a ação fica na fila até ela voltar (ou vencer).</p>{% endif %}
+  {% endif %}
+  {% if recentes %}
+  <ul class="mini-lista mt-2 mb-0 small">
+    {% for r in recentes %}
+    <li><a href="{{ url_for('ti.acao', acao_id=r.id) }}">#{{ r.id }} {{ r.nome }}</a> <span class="selo {{ acao_classe(r.situacao) }}">{{ r.situacao_txt|lower }}</span> <span class="text-body-secondary">· {{ r.pedido_em|quando }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endif %}

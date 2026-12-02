@@ -1,0 +1,75 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}Preferências{% endblock %}
+{% block avisos %}{% endblock %}
+{% block conteudo %}
+<h1 class="pt-h1">Preferências</h1>
+<p class="pt-sub">{{ p.email }}</p>
+{% if erro %}<div class="pt-erros" role="alert"><i class="bi bi-exclamation-triangle-fill"></i><span>{{ erro }}</span></div>{% endif %}
+
+<form class="pt-card" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <label class="pt-campo"><span>Seu nome</span>
+    <input name="nome" value="{{ valores.nome }}" autocomplete="name" maxlength="80" required></label>
+  <label class="pt-campo"><span>Setor</span>
+    <input name="setor" value="{{ valores.setor or '' }}" list="setores" maxlength="60"></label>
+  <datalist id="setores">{% for s in setores %}<option value="{{ s }}">{% endfor %}</datalist>
+
+  <h2 class="pt-h2">Como quer saber o que mudou nos seus chamados?</h2>
+  <div class="pt-alternar">
+    <label for="notif_email"><b>E-mail</b><small>Resposta do TI, “precisamos de você” e “resolvido”.</small></label>
+    <input class="form-check-input" type="checkbox" role="switch" id="notif_email" name="notif_email" value="1" {{ 'checked' if valores.notif_email in (True, 1, '1') }}>
+  </div>
+  <div class="pt-alternar">
+    <label for="notif_wpp"><b>WhatsApp</b><small>{% if wpp_ligado %}No celular abaixo, pelo número oficial da empresa.{% else %}Em breve: o TI está ligando o WhatsApp oficial.{% endif %}</small></label>
+    <input class="form-check-input" type="checkbox" role="switch" id="notif_wpp" name="notif_wpp" value="1" {{ 'checked' if valores.notif_wpp in (True, 1, '1') }} {{ 'disabled' if not wpp_ligado }}>
+  </div>
+  {% if wpp_ligado %}
+  <label class="pt-campo mt-2"><span>Celular com DDD</span>
+    <input name="telefone" value="{{ valores.telefone or '' }}" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="11 91234-5678"></label>
+  {% endif %}
+  {% if np %}
+  <input type="hidden" name="tem_eventos" value="1">
+  <h2 class="pt-h2">O que avisar, e por onde</h2>
+  <table class="pt-tabela-prefs">
+    <thead><tr><th scope="col"><span class="oculto-acessivel">Aviso</span></th>{% for c in CANAIS if c != 'wpp' or wpp_ligado %}<th scope="col" class="text-center small">{{ NOMES_CANAL[c] }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for chave, (rotulo, ajuda, _) in EVENTOS.items() %}
+      <tr>
+        <th scope="row">{{ rotulo }}<small>{{ ajuda }}</small></th>
+        {% for c in CANAIS if c != 'wpp' or wpp_ligado %}
+        <td><input class="form-check-input" type="checkbox" name="ev_{{ chave }}_{{ c }}" value="1" aria-label="{{ rotulo }} por {{ NOMES_CANAL[c] }}" {{ 'checked' if (valores['ev_' ~ chave ~ '_' ~ c] == '1' if valores.tem_eventos else c in np.eventos[chave]) }}></td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="pt-dica">O sino fica no alto da tela. As chaves de E-mail e WhatsApp acima ligam ou desligam o canal inteiro.</p>
+  {% set sil = np.silencio %}
+  <div class="pt-alternar">
+    <label for="silencio_ligado"><b>Horário de silêncio</b><small>Sem e-mail nem WhatsApp neste horário; chega tudo junto quando acabar.</small></label>
+    <input class="form-check-input" type="checkbox" role="switch" id="silencio_ligado" name="silencio_ligado" value="1" {{ 'checked' if (valores.silencio_ligado == '1' if valores.tem_eventos else sil) }}>
+  </div>
+  <div class="d-flex align-items-center gap-2 mt-2">
+    <label class="pt-campo mb-0 flex-fill"><span>Das</span><input type="time" name="silencio_de" value="{{ valores.silencio_de or (sil[0] if sil else '22:00') }}"></label>
+    <label class="pt-campo mb-0 flex-fill"><span>Até</span><input type="time" name="silencio_ate" value="{{ valores.silencio_ate or (sil[1] if sil else '07:00') }}"></label>
+  </div>
+  {% endif %}
+  <p class="pt-dica mt-2">O código para entrar sempre chega por e-mail, mesmo com os avisos desligados. Tudo continua aparecendo aqui em Meus chamados.</p>
+  <button class="pt-btn pt-btn-primario pt-btn-grande" type="submit"><i class="bi bi-check2"></i> Salvar</button>
+</form>
+
+<div class="pt-card mt-3">
+  <h2 class="pt-h2 mt-0"><i class="bi bi-phone"></i> Aparelhos</h2>
+  <p class="small text-body-secondary">Você continua conectado neste aparelho por até {{ dias_sessao }} dias. Perdeu o celular ou usou um computador de outra pessoa? Saia de todos.</p>
+  <div class="d-flex flex-wrap gap-2">
+    <form method="post" action="{{ url_for('colaborador.sair') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="pt-btn" type="submit"><i class="bi bi-box-arrow-right"></i> Sair deste aparelho</button>
+    </form>
+    <form method="post" data-confirmar="Sair de todos os aparelhos? Você vai precisar de um código novo em cada um.">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="pt-btn" type="submit" name="acao" value="sair_todos"><i class="bi bi-shield-lock"></i> Sair de todos os aparelhos</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

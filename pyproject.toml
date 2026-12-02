@@ -1,0 +1,44 @@
+[project]
+name = "helpdesk"
+version = "2.0.0-dev"
+description = "HelpDesk do TI de uma transportadora (Flask + Waitress + SQLite)"
+requires-python = ">=3.13"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "agente"]
+pythonpath = [".", "tests", "agente"]
+addopts = "-q --strict-markers"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+
+[tool.coverage.run]
+source = ["helpdesk"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 132
+target-version = "py313"
+extend-exclude = [".git-previous", "venv", ".venv", "backups", "uploads"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+ignore = [
+    "S101",  # assert nos testes
+    "S311",  # random só gera dados fictícios
+    "S608",  # SQL montado só com nomes de colunas fixos; valores sempre parametrizados (revisado)
+    "B904",
+    "SIM105",
+    "SIM117",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B"]
+"scripts/*" = ["S"]
+"agente/agente_ti/coletor.py" = ["E501"]  # script PowerShell dentro da string
+"agente/scripts/*" = ["S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["helpdesk", "configuracao"]

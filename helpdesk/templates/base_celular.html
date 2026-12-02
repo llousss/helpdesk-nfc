@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+{% include '_head.html' %}
+<meta name="theme-color" content="#212529">
+<title>{% block titulo %}HelpDesk{% endblock %} · Suporte TI</title>
+</head>
+<body class="cel-body">
+<div class="cel">
+  <header class="cel-topo">
+    <img src="{{ url_for('static', filename='icone.svg') }}" alt="" height="22">
+    <span>Suporte TI</span>
+  </header>
+  {% block conteudo %}{% endblock %}
+</div>
+<script src="{{ url_for('static', filename='celular.js') }}"></script>
+</body>
+</html>

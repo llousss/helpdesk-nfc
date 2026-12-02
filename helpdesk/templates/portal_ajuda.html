@@ -1,0 +1,30 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}Ajuda{% endblock %}
+{% block conteudo %}
+<h1 class="pt-h1">Ajuda</h1>
+<p class="pt-sub mb-0">Passo a passo para os problemas mais comuns. Se não resolver, o TI resolve.</p>
+<form class="pt-busca" method="get" role="search">
+  <input type="search" name="q" value="{{ busca }}" placeholder="Ex.: papel atolado, Wi-Fi, senha" aria-label="Procurar na Ajuda" autofocus>
+  <button class="pt-btn" type="submit" aria-label="Procurar"><i class="bi bi-search"></i></button>
+</form>
+{% if busca %}<p class="small text-body-secondary">{{ artigos|length }} {{ 'resultado' if artigos|length == 1 else 'resultados' }} para “{{ busca }}” · <a href="{{ url_for('colaborador.ajuda') }}">ver todos</a></p>{% endif %}
+
+{% if artigos %}
+<div class="pt-artigos">
+  {% for a in artigos %}
+  <a class="pt-artigo-item" href="{{ url_for('colaborador.artigo', slug=a.slug) }}">
+    <i class="bi bi-{{ icone_categoria(a.categoria) if a.categoria else 'journal-text' }}" aria-hidden="true"></i>
+    <div><b>{{ a.titulo }}</b>{% if a.resumo %}<small>{{ a.resumo }}</small>{% endif %}</div>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="pt-card pt-vazio">
+  <i class="bi bi-journal-x" aria-hidden="true"></i>
+  <b>{{ 'Nada encontrado' if busca else 'Ainda não há artigos publicados' }}</b>
+  {{ 'Tente outra palavra ou abra um chamado: o TI responde por aqui.' if busca else 'Abra um chamado: o TI responde por aqui.' }}
+  <div class="mt-3"><a class="pt-btn pt-btn-primario" href="{{ url_for('publico.abrir_chamado') }}"><i class="bi bi-plus-lg"></i> Abrir chamado</a></div>
+</div>
+{% endif %}
+{% endblock %}

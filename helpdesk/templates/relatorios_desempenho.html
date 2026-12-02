@@ -1,0 +1,80 @@
+{% extends 'base_ti.html' %}
+{% from '_relatorios.html' import navegacao, filtros, kpi_comp, barras, serie_dupla, tabela, exportar, sem_dados with context %}
+{% block titulo %}Relatórios · Desempenho{% endblock %}
+{% block cabeca %}<link href="{{ url_for('static', filename='relatorios.css') }}" rel="stylesheet">{% endblock %}
+{% block conteudo %}
+<div class="cab rel-cab">
+  <div>
+    <h1 class="h3 mb-1">Relatórios</h1>
+    <p class="text-body-secondary mb-0">Desempenho dos chamados <b>abertos no período</b>. Tempos em horas de expediente (úteis), sem contar feriados nem o tempo esperando o colaborador.</p>
+  </div>
+</div>
+{{ navegacao(aba, f) }}
+{{ filtros(f, 'ti.relatorios_desempenho') }}
+
+<section aria-labelledby="t-numeros">
+  <h2 id="t-numeros" class="visually-hidden">Indicadores do período</h2>
+  <div class="kpis rel-kpis">{% for k in d.kpis %}{{ kpi_comp(k) }}{% endfor %}</div>
+  <p class="small text-body-secondary">Mediana: metade dos chamados levou até esse tempo. “90% em até”: percentil 90 (o tempo em que 90% foram atendidos). SLA no prazo: entre os que já têm desfecho (cumprido, fora do prazo ou já atrasado e ainda aberto).</p>
+</section>
+
+<div class="rel-grade">
+  <section class="card shadow-sm rel-largo"><div class="card-body">
+    {{ serie_dupla('serie', d.tabelas.serie, d.resumos.serie, f,
+                   titulo='Abertos × resolvidos ' ~ ('por semana' if d.semanal else 'por dia'),
+                   nota='Resolvidos: concluídos no período, mesmo que abertos antes.') }}
+  </div></section>
+
+  <section class="card shadow-sm" aria-labelledby="t-prio"><div class="card-body">
+    <div class="rel-graf-tit"><h2 id="t-prio" class="h6 fw-bold m-0">Por prioridade</h2>{{ exportar('por_prioridade', f) }}</div>
+    <div class="table-responsive">
+    <table class="table table-sm align-middle rel-tab mb-0">
+      <caption>Chamados, mediana de resolução e resolução no prazo, por prioridade</caption>
+      <thead><tr><th scope="col">Prioridade</th><th scope="col" class="text-end">Chamados</th><th scope="col" class="text-end">Mediana de resolução</th><th scope="col" class="text-end">No prazo</th></tr></thead>
+      <tbody>
+      {% for r in d.tabelas.por_prioridade %}
+      <tr><th scope="row" class="fw-normal">{{ r.prioridade }}</th><td class="text-end">{{ numero(r.n) }}</td><td class="text-end">{{ texto_uteis(r.mediana_resolucao_min) }}</td><td class="text-end">{{ texto_pct(r.sla_resolucao_pct) }}{% if r.sla_resolucao_n %} <span class="text-body-secondary small">(de {{ r.sla_resolucao_n }})</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div></section>
+
+  <section class="card shadow-sm"><div class="card-body">
+    {{ barras('avaliacoes', d.tabelas.avaliacoes, 'nota', 'n', d.resumos.avaliacoes, f,
+              nota='Notas dadas pelos colaboradores ao chamado resolvido.', vazio='Nenhuma avaliação dos chamados deste período ainda.') }}
+  </div></section>
+
+  {% if d.ver_tudo %}
+  <section class="card shadow-sm rel-largo" aria-labelledby="t-carga"><div class="card-body">
+    <div class="rel-graf-tit"><h2 id="t-carga" class="h6 fw-bold m-0">Carga por técnico <span class="selo st-neutro">só administradores</span></h2>{{ exportar('por_tecnico', f) }}</div>
+    <p class="small text-body-secondary">Mostra <b>carga de trabalho</b>, não desempenho individual: chamados difíceis demoram mais, e quem pega os difíceis aparece com tempos maiores. Em ordem alfabética, sem posição. Tempo registrado: o que cada um lançou em “tempo gasto” nos chamados.</p>
+    {% set carga = d.tabelas.por_tecnico %}
+    {% if carga %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle rel-tab mb-0">
+      <caption>Carga por técnico no período (ordem alfabética)</caption>
+      <thead><tr><th scope="col">Técnico</th><th scope="col" class="text-end">Abertos agora</th><th scope="col" class="text-end">Resolvidos no período</th><th scope="col" class="text-end">Tempo registrado</th><th scope="col" class="text-end">Mediana de resolução</th></tr></thead>
+      <tbody>
+      {% for r in carga %}
+      <tr><th scope="row" class="fw-normal">{{ r.tecnico }}</th><td class="text-end">{{ numero(r.abertos_agora) }}</td><td class="text-end">{{ numero(r.resolvidos) }}</td><td class="text-end">{{ texto_uteis(r.tempo_registrado_min) if r.tempo_registrado_min else '—' }}</td><td class="text-end">{{ texto_uteis(r.mediana_resolucao_min) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}{{ sem_dados('Nenhum técnico com chamados no período.') }}{% endif %}
+  </div></section>
+
+  <section class="card shadow-sm rel-largo" aria-labelledby="t-coment"><div class="card-body">
+    <div class="rel-graf-tit"><h2 id="t-coment" class="h6 fw-bold m-0">Últimas avaliações com comentário <span class="selo st-neutro">só administradores</span></h2>{{ exportar('comentarios', f) }}</div>
+    {% if d.tabelas.comentarios %}
+    <ul class="list-unstyled rel-lista rel-comentarios">
+      {% for c in d.tabelas.comentarios %}
+      <li><span class="rel-nota" aria-label="Nota {{ c.nota }} de 5">{{ '★' * c.nota }}<span class="text-body-tertiary">{{ '☆' * (5 - c.nota) }}</span></span> “{{ c.comentario }}” <span class="small text-body-secondary">· <a href="{{ url_for('ti.chamado', chamado_id=c.id) }}">#{{ c.id }}</a> · {{ c.avaliado_em }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ sem_dados('Nenhum comentário de avaliação nos chamados do período.') }}{% endif %}
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}

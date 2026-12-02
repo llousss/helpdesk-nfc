@@ -1,0 +1,22 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}Bem-vindo{% endblock %}
+{% block avisos %}{% endblock %}
+{% block conteudo %}
+<div class="pt-entrar">
+  <h1 class="pt-h1 text-center">Bem-vindo ao Suporte TI</h1>
+  <p class="pt-sub text-center">Confira como o TI vai te chamar e de qual setor você é. Leva 10 segundos.</p>
+  <form class="pt-card" method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="proximo" value="{{ proximo }}">
+    {% if erro %}<div class="pt-erros" role="alert"><i class="bi bi-exclamation-triangle-fill"></i><span>{{ erro }}</span></div>{% endif %}
+    {% if antigos %}<div class="pt-flash ok"><i class="bi bi-link-45deg"></i><span>Achamos <b>{{ antigos }}</b> {{ 'chamado' if antigos == 1 else 'chamados' }} com o seu e-mail. {{ 'Ele já aparece' if antigos == 1 else 'Eles já aparecem' }} em Meus chamados.</span></div>{% endif %}
+    <label class="pt-campo"><span>Seu nome <i>(corrija acentos se precisar)</i></span>
+      <input name="nome" value="{{ valores.nome }}" autocomplete="name" autocapitalize="words" maxlength="80" required></label>
+    <label class="pt-campo"><span>Seu setor <i>(ajuda o TI a achar seu computador)</i></span>
+      <input name="setor" value="{{ valores.setor }}" list="setores" maxlength="60" placeholder="Ex.: Faturamento"></label>
+    <datalist id="setores">{% for s in setores %}<option value="{{ s }}">{% endfor %}</datalist>
+    <p class="pt-dica"><i class="bi bi-envelope"></i> {{ p.email }}</p>
+    <button class="pt-btn pt-btn-primario pt-btn-grande" type="submit">Continuar <i class="bi bi-arrow-right"></i></button>
+  </form>
+</div>
+{% endblock %}

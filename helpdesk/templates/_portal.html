@@ -1,0 +1,54 @@
+{# Componentes do portal do colaborador (importar com `with context`). #}
+
+{% macro sit(c) -%}
+{% set s = situacao(c) %}<span class="pt-sit {{ s.chave }}"><i class="bi bi-{{ s.icone }}" aria-hidden="true"></i>{{ s.texto }}</span>
+{%- endmacro %}
+
+{% macro cartao(c) -%}
+{% set s = situacao(c) %}
+{% set prev, atrasado = previsao_txt(c) %}
+<a class="pt-cartao {{ s.chave }}" href="{{ url_for('colaborador.chamado', chamado_id=c.id) }}">
+  <div class="pt-cartao-topo">
+    <span class="pt-cat" aria-hidden="true"><i class="bi bi-{{ icone_categoria(c.categoria) if c.categoria else 'chat-left-text' }}"></i></span>
+    <div class="pt-cartao-tit">
+      <b>{{ c.titulo }}</b>
+      <small>#{{ c.id }} · aberto {{ c.data_hora|quando }}{% if c.eq_nome %} · {{ c.eq_nome }}{% endif %}</small>
+    </div>
+    {% if c.novidade %}<span class="pt-ponto" title="Novidade desde a última vez que você abriu"><span class="oculto-acessivel">Tem novidade</span></span>{% endif %}
+  </div>
+  <div class="pt-cartao-pe">
+    {{ sit(c) }}
+    {% if c.papel == 'apoio' %}<span><i class="bi bi-people"></i>Você deu +1</span>{% endif %}
+    {% if c.atendido_por and s.chave in ('atendendo', 'voce', 'confirme') %}<span><i class="bi bi-person-gear"></i>{{ c.atendido_por }}</span>{% endif %}
+    {% if prev %}<span class="{{ 'pt-atrasado' if atrasado }}"><i class="bi bi-clock"></i>{{ ('Previsão era ' ~ prev) if atrasado else ('Previsão: até ' ~ prev) }}</span>{% endif %}
+    {% if s.chave == 'encerrado' and c.avaliacao %}<span class="pt-avaliacao" aria-label="Sua avaliação: {{ c.avaliacao }} de 5">{{ '★' * c.avaliacao }}</span>{% endif %}
+  </div>
+</a>
+{%- endmacro %}
+
+{% macro galeria(lista, chamado_id) -%}
+{% if lista %}
+<div class="pt-galeria">
+  {% for a in lista %}
+  {% set url = url_for('colaborador.anexo', chamado_id=chamado_id, anexo_id=a.id) %}
+  {% if a.tipo == 'imagem' and not a.arquivo.endswith('.heic') %}
+  <a href="{{ url }}" target="_blank" rel="noopener" title="{{ a.nome_original or 'Foto' }}"><img src="{{ url }}" alt="{{ a.nome_original or 'Foto anexada' }}" loading="lazy"></a>
+  {% elif a.tipo == 'video' %}
+  <video src="{{ url }}" controls preload="metadata" aria-label="{{ a.nome_original or 'Vídeo anexado' }}"></video>
+  {% else %}
+  <a class="pt-arq" href="{{ url_for('colaborador.anexo', chamado_id=chamado_id, anexo_id=a.id, baixar=1) }}"><i class="bi bi-paperclip"></i>{{ a.nome_original or 'arquivo' }}</a>
+  {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{# Campo de anexos com arrastar, colar print (Ctrl+V) e lista com remover (portal.js). #}
+{% macro anexar(maximo, id='anexos') -%}
+<div class="pt-anexar" data-anexar data-maximo="{{ maximo }}">
+  <input id="{{ id }}" type="file" name="anexos[]" accept="image/*,video/*" multiple class="oculto-acessivel" data-anexar-input>
+  <label for="{{ id }}" class="pt-btn"><i class="bi bi-paperclip"></i> Foto, print ou vídeo</label>
+  <small>Até {{ maximo }} arquivos · foto até 15 MB, vídeo curto até 60 MB<span class="d-none d-md-inline"> · cole um print com <kbd>Ctrl</kbd>+<kbd>V</kbd> ou arraste para cá</span></small>
+  <ul class="pt-arquivos" data-anexar-lista aria-live="polite"></ul>
+</div>
+{%- endmacro %}

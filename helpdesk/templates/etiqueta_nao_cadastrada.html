@@ -1,0 +1,18 @@
+{% extends 'base_celular.html' %}
+{% block titulo %}{{ 'Equipamento desativado' if desativado else 'Etiqueta não cadastrada' }}{% endblock %}
+{% block conteudo %}
+<section class="cel-ok cel-ok-alerta">
+  <span class="cel-ok-ic"><i class="bi bi-question-lg"></i></span>
+  {% if desativado %}
+  <h1>Equipamento desativado</h1>
+  <p>A etiqueta <b class="cod">{{ codigo }}</b> é de um equipamento que o TI tirou de uso. Se ele ainda está aí funcionando (ou não), abra um chamado comum e conte o que houve.</p>
+  {% else %}
+  <h1>Etiqueta não cadastrada</h1>
+  <p>{% if codigo %}O código <b class="cod">{{ codigo }}</b> ainda não está no inventário do TI.{% else %}Este endereço não corresponde a nenhuma etiqueta.{% endif %} Você pode abrir um chamado comum; o TI cadastra o equipamento depois.</p>
+  {% endif %}
+</section>
+<a class="cel-btn cel-btn-primario" href="{{ url_for('publico.abrir_chamado', etiqueta=codigo or None) }}"><i class="bi bi-pencil-square"></i> Abrir chamado comum</a>
+{% if pode('equipamento.editar') and codigo and not desativado %}
+<a class="cel-btn mt-2" href="{{ url_for('ti.equipamento_novo', codigo=codigo) }}"><i class="bi bi-plus-lg"></i> Sou do TI: cadastrar equipamento</a>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Incidentes e avisos{% endblock %}
+{% block conteudo %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Incidentes e avisos</h1>
+    <p class="text-body-secondary mb-0 small">Algo que afeta muita gente (ERP fora, internet caiu, impressora do 2º andar parada): crie o incidente, ligue os chamados (na fila: marque e “Ligar a incidente”), mande atualizações para todos de uma vez e resolva todos com uma mensagem só.</p>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('publico.inicio') }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Ver o portal</a>
+</div>
+
+<form class="card shadow-sm mb-4" method="post">
+  <div class="card-body">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2 class="h6 fw-bold">Novo incidente</h2>
+    <div class="row g-2">
+      <div class="col-md-7"><input class="form-control" name="titulo" maxlength="120" required placeholder="Ex.: ERP fora do ar desde as 9h, já estamos vendo" aria-label="Incidente em uma frase"></div>
+      <div class="col-md-3"><select class="form-select" name="nivel" aria-label="Nível">{% for k, v in NIVEIS.items() %}<option value="{{ k }}" {{ 'selected' if k == 'aviso' }}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="col-md-2 d-grid"><button class="btn btn-primary"><i class="bi bi-megaphone"></i> Criar</button></div>
+      <div class="col-12"><textarea class="form-control" name="texto" rows="2" maxlength="1000" placeholder="Detalhes (opcional): o que afeta, o que fazer enquanto isso" aria-label="Detalhes"></textarea></div>
+      <div class="col-md-7"><input class="form-control" name="equipamentos" placeholder="Equipamentos afetados (opcional): TI-0012, TI-0013" aria-label="Equipamentos afetados"><div class="form-text">A página da etiqueta desses equipamentos mostra o aviso (evita chamado repetido).</div></div>
+      <div class="col-md-5"><label class="form-check mt-2"><input type="hidden" name="publico_campo" value="1"><input class="form-check-input" type="checkbox" name="publico" value="1" checked> Mostrar no portal do colaborador e nas etiquetas</label><div class="form-text">Desmarque para um incidente só do TI.</div></div>
+    </div>
+  </div>
+</form>
+
+{% for a in avisos %}
+<section class="card shadow-sm mb-3 {{ 'opacity-75' if a.encerrado_em }}">
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+      <span class="badge {{ 'text-bg-danger' if a.nivel == 'critico' else ('text-bg-warning' if a.nivel == 'aviso' else 'text-bg-info') }}">{{ NIVEIS[a.nivel] }}</span>
+      <h2 class="h6 fw-bold mb-0">{{ a.titulo }}</h2>
+      {% if not a.publico %}<span class="badge text-bg-secondary"><i class="bi bi-lock"></i> só o TI</span>{% endif %}
+      {% if a.resolvido_em %}<span class="badge text-bg-success">resolvido {{ a.resolvido_em|quando }}</span>{% elif a.encerrado_em %}<span class="badge text-bg-secondary">encerrado {{ a.encerrado_em|quando }}</span>{% endif %}
+      <span class="small text-body-secondary ms-auto">por {{ a.criado_por }} · {{ a.criado_em|quando }}{% if a.atualizado_em %} · atualizado {{ a.atualizado_em|quando }}{% endif %}</span>
+    </div>
+    {% if a.texto %}<div class="pre small mb-2">{{ a.texto }}</div>{% endif %}
+    {% if a.equipamentos %}<div class="small mb-2"><i class="bi bi-pc-display"></i> Afeta: {% for e in a.equipamentos %}<a href="{{ url_for('ti.equipamento', codigo=e.codigo) }}">{{ e.nome or e.codigo }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+    {% if not a.encerrado_em %}
+    {% set abertos = a.chamados|selectattr('status', 'ne', 'Concluído')|list %}
+    <div class="small mb-2">{% if a.chamados %}<b>{{ abertos|length }}</b> aberto(s) de {{ a.chamados|length }} ligado(s): {% for c in a.chamados %}<a href="{{ url_for('ti.chamado', chamado_id=c.id) }}" class="{{ 'text-decoration-line-through text-body-secondary' if c.status == 'Concluído' }}">#{{ c.id }}</a>{{ ', ' if not loop.last }}{% endfor %} · <a href="{{ url_for('ti.chamados', incidente=a.id, visao='todos') }}">ver na fila</a>{% else %}<span class="text-body-secondary">Nenhum chamado ligado ainda.</span>{% endif %}</div>
+    <form method="post" action="{{ url_for('ti.aviso_atualizar', aviso_id=a.id) }}" class="d-flex flex-wrap gap-2">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input class="form-control form-control-sm flex-grow-1" style="min-width: 220px" name="texto" maxlength="1000" placeholder="Mensagem (atualização ou resolução: vai para todos os chamados ligados)" aria-label="Mensagem">
+      <button class="btn btn-sm btn-outline-primary" name="acao" value="atualizar"><i class="bi bi-send"></i> Publicar atualização</button>
+      <button class="btn btn-sm btn-success" name="acao" value="resolver" data-confirmar="Resolver o incidente? Os {{ abertos|length }} chamado(s) aberto(s) ligados são concluídos com esta mensagem como solução (cada pessoa recebe o e-mail) e o aviso sai do portal."><i class="bi bi-check2-all"></i> Resolver todos{% if abertos %} ({{ abertos|length }}){% endif %}</button>
+      <button class="btn btn-sm btn-outline-secondary" name="acao" value="encerrar" data-confirmar="Encerrar sem concluir os chamados? O aviso sai do portal."><i class="bi bi-archive"></i> Só encerrar</button>
+    </form>
+    <details class="mt-2 small"><summary>Equipamentos afetados</summary>
+      <form method="post" action="{{ url_for('ti.aviso_atualizar', aviso_id=a.id) }}" class="d-flex gap-2 mt-2">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input class="form-control form-control-sm" name="equipamentos" value="{{ a.equipamentos|map(attribute='codigo')|join(', ') }}" placeholder="TI-0012, TI-0013" aria-label="Equipamentos afetados">
+        <button class="btn btn-sm btn-outline-secondary" name="acao" value="equipamentos">Salvar</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+</section>
+{% else %}
+<div class="text-center text-body-secondary py-5"><i class="bi bi-megaphone display-6"></i><br>Nenhum incidente ainda. Use quando algo afeta muita gente: evita dezenas de chamados iguais e resolve todos de uma vez.</div>
+{% endfor %}
+{% endblock %}

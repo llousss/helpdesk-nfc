@@ -1,0 +1,360 @@
+{% extends 'base_ti.html' %}
+{% from '_macros.html' import selo, prio, sla_barra, eq_celula, iniciais with context %}
+{% block titulo %}#{{ c.id }} {{ titulo_chamado(c) }}{% endblock %}
+{% block conteudo %}
+{% set aberto = c.status != 'Concluído' %}
+<div class="tc" data-chamado="{{ c.id }}" data-eventos-url="{{ url_for('ti.eventos') }}" data-csrf="{{ csrf_token() }}">
+
+<div class="tc-nav">
+  <a href="{{ url_for('ti.chamados') }}" class="voltar mb-0" data-voltar-fila aria-keyshortcuts="u"><i class="bi bi-arrow-left"></i> Fila</a>
+  <span class="tc-nav-setas">
+    <a class="btn btn-sm btn-outline-secondary" data-anterior hidden aria-keyshortcuts="k" title="Anterior da fila (k)"><i class="bi bi-chevron-up"></i></a>
+    <a class="btn btn-sm btn-outline-secondary" data-proximo hidden aria-keyshortcuts="j" title="Próximo da fila (j)"><i class="bi bi-chevron-down"></i></a>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-abrir-dialogo="dlg-atalhos" title="Atalhos (?)"><i class="bi bi-keyboard"></i></button>
+  </span>
+</div>
+
+<div class="novidades" data-novidades hidden role="status" aria-live="polite"></div>
+
+{% if principal %}
+<div class="alert alert-secondary d-flex gap-2 align-items-center py-2"><i class="bi bi-intersect"></i><span>Este chamado foi juntado ao <a href="{{ url_for('ti.chamado', chamado_id=principal.id) }}">#{{ principal.id }} {{ titulo_chamado(principal) }}</a>: o atendimento segue por lá.</span></div>
+{% endif %}
+
+<header class="card shadow-sm tc-cab">
+  <div class="card-body">
+    <h1 class="h4 fw-bold mb-2 text-break">#{{ c.id }} · {{ titulo_chamado(c) }}</h1>
+    <div class="tc-campos">
+      <div class="tc-campo"><span class="tc-rot">Situação</span>{{ selo(c.status) }}</div>
+      <div class="tc-campo"><span class="tc-rot">Prioridade</span>
+        {% if pode('chamado.prioridade') %}
+        <form method="post" action="{{ url_for('ti.prioridade', chamado_id=c.id) }}" class="tc-inline">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <select class="form-select form-select-sm prio-select prio-{{ c.prioridade }}" name="prioridade" data-auto-enviar aria-label="Prioridade">
+            {% for k, rot in NOMES_PRIORIDADE.items() %}<option value="{{ k }}" {{ 'selected' if c.prioridade == k }}>{{ rot }}</option>{% endfor %}
+          </select>
+        </form>
+        {% else %}{{ prio(c.prioridade) }}{% endif %}
+        {% if c.prioridade_motivo %}<span class="tc-porque" title="Por que esta prioridade"><i class="bi bi-info-circle"></i> {{ c.prioridade_motivo }}</span>{% endif %}
+      </div>
+      <div class="tc-campo"><span class="tc-rot">Categoria</span>
+        {% if pode('chamado.categoria') %}
+        <form method="post" action="{{ url_for('ti.categoria', chamado_id=c.id) }}" class="tc-inline">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <select class="form-select form-select-sm" name="categoria" data-auto-enviar aria-label="Categoria">
+            {% if not c.categoria %}<option value="">Sem categoria</option>{% endif %}
+            {% for cat in CATEGORIAS %}<option value="{{ cat.chave }}" {{ 'selected' if c.categoria == cat.chave }}>{{ cat.rotulo }}</option>{% endfor %}
+          </select>
+        </form>
+        {% else %}<span><i class="bi bi-{{ icone_categoria(c.categoria) }}"></i> {{ rotulo_categoria(c.categoria) }}</span>{% endif %}
+      </div>
+      <div class="tc-campo tc-campo-sla"><span class="tc-rot">SLA</span>
+        {% if c.sla %}
+          {% for tipo, nome in [('resposta', '1ª resposta'), ('resolucao', 'Resolução')] %}{% set p = c.sla[tipo] %}
+          <div class="sla-linha"><span class="sla-nome">{{ nome }}</span>
+            <span class="sla-estado sla-{{ p.estado }}">{% if p.estado == 'cumprido' %}<i class="bi bi-check2"></i> no prazo{% elif p.estado == 'violado' %}<i class="bi bi-x"></i> fora do prazo{% elif p.estado == 'estourado' %}<i class="bi bi-alarm-fill"></i> atrasado {{ sla_minutos(-p.restante) }}{% elif p.estado == 'pausado' %}<i class="bi bi-pause-circle"></i> pausado · faltam {{ sla_minutos(p.restante) }}{% else %}faltam {{ sla_minutos(p.restante) }}{% if p.prazo %} · até {{ p.prazo|quando }}{% endif %}{% endif %}</span>
+            <span class="text-body-secondary small">(meta {{ sla_minutos(p.alvo) }} úteis)</span></div>
+          {% endfor %}
+        {% else %}<span class="text-body-secondary small">sem política</span>{% endif %}
+      </div>
+      <div class="tc-campo"><span class="tc-rot">Responsável</span>
+        <span class="d-inline-flex flex-wrap align-items-center gap-2">
+        {% if c.responsavel %}{% set rn = (equipe|selectattr('login', 'equalto', c.responsavel)|map(attribute='nome')|first) or c.responsavel %}{{ iniciais(rn) }} <b>{{ rn }}</b>{% else %}<span class="text-body-secondary">ninguém</span>{% endif %}
+        {% if aberto and pode('chamado.assumir') and c.responsavel != eu.login %}
+        <form method="post" action="{{ url_for('ti.assumir', chamado_id=c.id) }}" class="tc-inline"{% if c.responsavel %} data-confirmar="Este chamado está com {{ rn }}. Pegar para você?"{% endif %}><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="volta" value="{{ request.path }}">{% if c.responsavel %}<input type="hidden" name="forcar" value="1">{% endif %}
+          <button class="btn btn-sm btn-primary" data-atalho-assumir aria-keyshortcuts="a"><i class="bi bi-hand-index-thumb"></i> Assumir <kbd class="kbd-dica">a</kbd></button></form>
+        {% endif %}
+        {% if pode('chamado.atribuir') %}
+        <details class="acao-pop"><summary class="btn btn-sm btn-outline-secondary">Atribuir</summary>
+          <form method="post" action="{{ url_for('ti.atribuir', chamado_id=c.id) }}" class="acao-pop-corpo inv-pop">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="volta" value="{{ request.path }}">
+            <select class="form-select form-select-sm" name="responsavel" aria-label="Técnico"><option value="">— ninguém —</option>{% for t in equipe %}<option value="{{ t.login }}" {{ 'selected' if c.responsavel == t.login }}>{{ t.nome }}</option>{% endfor %}</select>
+            <button class="btn btn-sm btn-primary w-100 mt-2">Salvar</button>
+          </form></details>
+        {% endif %}
+        </span>
+      </div>
+      <div class="tc-campo"><span class="tc-rot">Grupo</span>
+        <span class="d-inline-flex flex-wrap align-items-center gap-2">
+        {% if grupo_atual %}<span class="badge text-bg-secondary-subtle text-secondary-emphasis border"><i class="bi bi-people" aria-hidden="true"></i> {{ grupo_atual.nome }}</span>{% if not grupo_atual.ativo %}<span class="small text-body-secondary">(grupo desativado)</span>{% endif %}{% else %}<span class="text-body-secondary">nenhum</span>{% endif %}
+        {% if pode('chamado.atribuir') and (grupos or grupo_atual) %}
+        <details class="acao-pop"><summary class="btn btn-sm btn-outline-secondary">Mudar grupo</summary>
+          <form method="post" action="{{ url_for('ti.grupo', chamado_id=c.id) }}" class="acao-pop-corpo inv-pop">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="volta" value="{{ request.path }}">
+            <select class="form-select form-select-sm" name="grupo_id" aria-label="Grupo"><option value="">— nenhum —</option>{% for g in grupos %}<option value="{{ g.id }}" {{ 'selected' if grupo_atual and grupo_atual.id == g.id }}>{{ g.nome }}</option>{% endfor %}</select>
+            <button class="btn btn-sm btn-primary w-100 mt-2">Salvar</button>
+          </form></details>
+        {% endif %}
+        </span>
+      </div>
+      <div class="tc-campo"><span class="tc-rot">Seguidores</span>
+        <span class="d-inline-flex flex-wrap align-items-center gap-1">
+          {% for s in seguidores %}{{ iniciais(s.nome) }}{% else %}<span class="text-body-secondary small">ninguém</span>{% endfor %}
+          {% if pode('chamado.seguir') %}
+          <form method="post" action="{{ url_for('ti.seguir', chamado_id=c.id) }}" class="tc-inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="seguir" value="{{ '0' if seguindo else '1' }}">
+            <button class="btn btn-sm btn-link px-1">{{ 'Deixar de seguir' if seguindo else 'Seguir' }}</button></form>
+          {% endif %}
+        </span>
+      </div>
+    </div>
+
+    <div class="tc-acoes">
+      {% if pode('chamado.responder') and not c.mesclado_em %}
+      <button type="button" class="btn btn-sm btn-outline-primary" data-ir-responder="0" aria-keyshortcuts="r"><i class="bi bi-reply"></i> Responder <kbd class="kbd-dica">r</kbd></button>
+      {% if pode('chamado.nota_interna') %}<button type="button" class="btn btn-sm btn-outline-warning" data-ir-responder="1" aria-keyshortcuts="n"><i class="bi bi-lock"></i> Nota interna <kbd class="kbd-dica">n</kbd></button>{% endif %}
+      {% endif %}
+      {% if aberto and pode('chamado.status') %}
+      <button type="button" class="btn btn-sm btn-success" data-abrir-dialogo="dlg-concluir" aria-keyshortcuts="c"><i class="bi bi-check2-circle"></i> Concluir <kbd class="kbd-dica">c</kbd></button>
+      {% if c.status == 'Pendente' %}<form method="post" action="{{ url_for('ti.mudar_status', id=c.id) }}" class="tc-inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="volta" value="{{ request.path }}"><button class="btn btn-sm btn-outline-secondary" name="status" value="Em Andamento"><i class="bi bi-play-fill"></i> Iniciar</button></form>{% endif %}
+      {% elif not aberto and pode('chamado.status') and not c.mesclado_em %}
+      <form method="post" action="{{ url_for('ti.mudar_status', id=c.id) }}" class="tc-inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="volta" value="{{ request.path }}"><button class="btn btn-sm btn-outline-secondary" name="status" value="Em Andamento"><i class="bi bi-arrow-counterclockwise"></i> Reabrir</button></form>
+      {% endif %}
+      {% if aberto and pode('chamado.mesclar') %}<button type="button" class="btn btn-sm btn-outline-secondary" data-abrir-dialogo="dlg-mesclar" aria-keyshortcuts="m"><i class="bi bi-intersect"></i> Juntar <kbd class="kbd-dica">m</kbd></button>{% endif %}
+      {% if pode('chamado.dividir') and not c.mesclado_em %}<button type="button" class="btn btn-sm btn-outline-secondary" data-abrir-dialogo="dlg-dividir"><i class="bi bi-scissors"></i> Dividir</button>{% endif %}
+      {% if not aberto and c.solucao and pode('conhecimento.editar') and not c.mesclado_em %}
+      <form method="post" action="{{ url_for('ti.artigo', chamado_id=c.id) }}" class="tc-inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-primary" title="Cria um rascunho na Ajuda com o título e a solução"><i class="bi bi-journal-plus"></i> Virar artigo da Ajuda</button></form>
+      {% endif %}
+      {% if pode('chamado.excluir') %}
+      <form method="post" action="{{ url_for('admin.excluir_chamado', id=c.id) }}" class="tc-inline ms-auto" data-confirmar="Excluir o chamado #{{ c.id }}? Ele sai da fila (fica guardado na auditoria).">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="volta" value="{{ url_for('ti.chamados') }}">
+        <button class="btn btn-sm btn-outline-danger border-0" title="Excluir (só administrador)"><i class="bi bi-trash"></i><span class="d-none d-md-inline"> Excluir</span></button>
+      </form>
+      {% endif %}
+    </div>
+    {% if regras_agiram %}
+    <ul class="tc-regras">{% for x in regras_agiram %}<li><i class="bi bi-robot"></i> Regra <b>{{ x.nome }}</b>: {{ x.resumo }} <span class="text-body-secondary">— por quê: {{ x.motivo }} · {{ x.quando|quando }}</span></li>{% endfor %}</ul>
+    {% endif %}
+    {% if c.solucao and not aberto %}<div class="solucao mt-2"><i class="bi bi-wrench-adjustable"></i> <b>Solução:</b> <span class="pre">{{ c.solucao }}</span>{% if c.causa %} <span class="badge text-bg-secondary">{{ c.causa }}</span>{% endif %}</div>{% endif %}
+  </div>
+</header>
+
+<div class="tc-grade">
+  <div class="tc-principal">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <div class="conv">
+          <div class="conv-msg colab">
+            <div class="conv-meta"><b>{{ c.nome }}</b> abriu · {{ c.data_hora|data_hora }}{% if c.origem == 'etiqueta' %} · pela etiqueta{% elif c.origem == 'email' %} · por e-mail{% elif c.origem == 'divisao' %} · separado do #{{ c.dividido_de }}{% endif %}</div>
+            <div class="conv-bolha"><div class="pre">{{ c.descricao }}</div>
+              {% if abertura %}<div class="conv-anexos">{% for a in abertura %}<a href="{{ url_for('ti.anexo', filename=a.arquivo) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary"><i class="bi bi-{{ 'image' if a.tipo == 'imagem' else 'camera-reels' }}"></i> {{ a.nome_original or a.arquivo }}</a>{% endfor %}</div>{% endif %}
+            </div>
+          </div>
+          {% for m in msgs %}
+            {% if m.tipo == 'evento' %}
+            <div class="conv-evento pre">{% if m.de_chamado %}<span class="badge text-bg-secondary">#{{ m.de_chamado }}</span> {% endif %}{{ m.texto }} · {{ m.criado_em|quando }}</div>
+            {% elif m.tipo == 'nota' and m.autor_id == 'automacao' %}
+            <div class="conv-auto pre"><i class="bi bi-robot"></i> {{ m.texto }} · {{ m.criado_em|quando }}</div>
+            {% else %}
+            <div class="conv-msg {{ {'colaborador': 'colab', 'ti': 'ti', 'nota': 'nota'}[m.tipo] }}{{ ' conv-mesclada' if m.de_chamado }}">
+              <div class="conv-meta">{% if m.de_chamado %}<a class="badge text-bg-secondary text-decoration-none" href="{{ url_for('ti.chamado', chamado_id=m.de_chamado) }}">do #{{ m.de_chamado }}</a> {% endif %}{% if m.tipo == 'nota' %}<span class="badge text-bg-warning"><i class="bi bi-lock-fill"></i> Nota interna</span> {% elif m.tipo == 'ti' %}<span class="badge text-bg-primary"><i class="bi bi-reply-fill"></i> Resposta ao colaborador</span> {% endif %}<b>{{ m.autor or m.autor_id }}</b>{% if m.abertura %} abriu{% endif %} · {{ m.criado_em|data_hora }}</div>
+              <div class="conv-bolha"><div class="pre">{{ m.texto }}</div>
+                {% if m.anexos %}<div class="conv-anexos">{% for a in m.anexos %}<a href="{{ url_for('ti.anexo', filename=a.arquivo) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary"><i class="bi bi-{{ 'image' if a.tipo == 'imagem' else 'camera-reels' }}"></i> {{ a.nome_original or a.arquivo }}</a>{% endfor %}</div>{% endif %}
+              </div>
+            </div>
+            {% endif %}
+          {% endfor %}
+          <span id="fim"></span>
+        </div>
+      </div>
+    </div>
+
+    {% if pode('chamado.responder') and not c.mesclado_em %}
+    <form class="card shadow-sm mt-3 resposta-ti" id="responder" method="post" enctype="multipart/form-data" action="{{ url_for('ti.responder', chamado_id=c.id) }}" data-resposta-ti>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+          <div class="btn-group" role="radiogroup" aria-label="Tipo de mensagem">
+            <input type="radio" class="btn-check" name="interna" id="tipo-resp" value="0" {{ 'checked' if not (rascunho and rascunho.interna) }}>
+            <label class="btn btn-outline-primary btn-sm" for="tipo-resp"><i class="bi bi-reply"></i> Responder ao colaborador</label>
+            {% if pode('chamado.nota_interna') %}
+            <input type="radio" class="btn-check" name="interna" id="tipo-nota" value="1" {{ 'checked' if rascunho and rascunho.interna }}>
+            <label class="btn btn-outline-warning btn-sm" for="tipo-nota"><i class="bi bi-lock"></i> Nota interna</label>
+            {% endif %}
+          </div>
+          {% if macros %}
+          <select class="form-select form-select-sm macro-select" data-macro aria-label="Resposta pronta">
+            <option value="">⚡ Resposta pronta…</option>
+            {% for m in macros %}<option value="{{ m.id }}" data-texto="{{ m.texto_pronto }}" data-interna="{{ m.interna }}" data-status="{{ m.status_depois or '' }}">{{ m.titulo }}{% if m.dono %} (minha){% endif %}</option>{% endfor %}
+          </select>
+          {% endif %}
+          {% if pode('macro.editar') %}<a class="small ms-auto" href="{{ url_for('ti.respostas') }}">Gerenciar respostas prontas</a>{% endif %}
+        </div>
+        <textarea class="form-control" name="texto" rows="5" maxlength="4000" placeholder="Escreva a resposta. Notas internas nunca aparecem para o colaborador." aria-label="Mensagem" data-rascunho="chamado-{{ c.id }}">{{ rascunho.texto if rascunho else '' }}</textarea>
+        <div class="resp-opcoes">
+          <input class="form-control form-control-sm" type="file" name="anexos[]" accept="image/*,video/*" multiple aria-label="Anexos (até {{ max_anexos }})">
+          {% if pode('chamado.status') %}
+          <select class="form-select form-select-sm" name="status_depois" aria-label="Situação depois de enviar" data-status-depois>
+            <option value="">Manter a situação ({{ c.status }})</option>
+            {% if c.status != 'Em Andamento' %}<option value="Em Andamento">Em andamento</option>{% endif %}
+            {% if c.status != AGUARDANDO %}<option value="{{ AGUARDANDO }}">Pedir resposta (Precisamos de você)</option>{% endif %}
+            {% if c.status != 'Concluído' %}<option value="Concluído">Concluir (a resposta vira a solução)</option>{% endif %}
+          </select>
+          <select class="form-select form-select-sm" name="causa" aria-label="Causa (ao concluir)" data-causa-resposta hidden><option value="">Causa{{ '' if regras_conc.causa_obrigatoria else ' (opcional)' }}</option>{% for x in causas %}<option>{{ x }}</option>{% endfor %}</select>
+          {% endif %}
+          {% if pode('chamado.tempo') %}<input class="form-control form-control-sm resp-tempo" type="number" min="1" max="1440" name="tempo_min" placeholder="min gastos" aria-label="Tempo gasto em minutos (opcional)">{% endif %}
+          <button class="btn btn-primary ms-auto" type="submit" data-botao-resposta><i class="bi bi-send"></i> <span data-rotulo>Enviar ao colaborador</span> <kbd class="kbd-dica">Ctrl+Enter</kbd></button>
+        </div>
+        <div class="form-text">Resposta: o colaborador vê no portal e recebe por e-mail{% if pessoa and not pessoa.notif_email %} (ele desligou os avisos por e-mail){% endif %}. Nota interna: só o TI. O texto fica guardado neste navegador até você enviar.</div>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+
+  <aside class="tc-lateral">
+    {% if eq %}
+    <section class="card shadow-sm"><div class="card-body small">
+      <h2 class="h6 fw-bold mb-2"><i class="bi bi-pc-display"></i> Equipamento</h2>
+      {{ eq_celula(eq.codigo, eq.nome, eq.tipo, eq.setor) }}
+      <dl class="ficha-mini">
+        {% if eq.local %}<dt>Local</dt><dd>{{ eq.local }}</dd>{% endif %}
+        {% if eq.modelo %}<dt>Modelo</dt><dd>{{ eq.modelo }}</dd>{% endif %}
+        {% if eq.ip %}<dt>IP</dt><dd>{{ eq.ip }}</dd>{% endif %}
+        {% if eq.patrimonio %}<dt>Patrimônio</dt><dd>{{ eq.patrimonio }}</dd>{% endif %}
+        {% if eq.responsavel %}<dt>Responsável</dt><dd>{{ eq.responsavel }}</dd>{% endif %}
+        {% if eq.garantia %}<dt>Garantia</dt><dd class="{{ 'text-danger-emphasis' if garantia_vencida(eq.garantia) }}">{{ eq.garantia|dia }}{{ ' (vencida)' if garantia_vencida(eq.garantia) }}</dd>{% endif %}
+      </dl>
+      {% if eq_hist %}
+      <h3 class="tc-sub">Últimos chamados</h3>
+      <ul class="mini-lista">{% for h in eq_hist %}<li><a href="{{ url_for('ti.chamado', chamado_id=h.id) }}">#{{ h.id }}</a> {{ titulo_chamado(h)|truncate(40) }} <span class="text-body-secondary">· {{ h.data_hora|quando }}</span></li>{% endfor %}</ul>
+      {% endif %}
+      {% if pode('agente.ver') %}{% set m = maquina_do(eq) %}
+      {% if m %}
+      <h3 class="tc-sub">Máquina</h3>
+      <p class="mb-1"><a href="{{ url_for('ti.dispositivo', dispositivo_id=m.id) }}">{{ m.hostname }}</a> · {% if m.online %}<span class="selo st-ok">online</span>{% else %}<span class="selo st-alerta">offline</span> <span class="text-body-secondary">{{ m.ultima_vida|quando or '' }}</span>{% endif %}</p>
+      {% with compacto=True, chamado_id=c.id %}{% include '_acoes_remotas.html' %}{% endwith %}
+      {% else %}
+      <h3 class="tc-sub">Máquina</h3>
+      <p class="text-body-secondary mb-0">Sem agente ligado a este equipamento.</p>
+      {% endif %}
+      {% endif %}
+      <a class="btn btn-sm btn-outline-secondary mt-2" href="{{ url_for('ti.equipamento', codigo=eq.codigo) }}">Abrir a ficha</a>
+    </div></section>
+    {% endif %}
+
+    <section class="card shadow-sm"><div class="card-body small">
+      <h2 class="h6 fw-bold mb-2"><i class="bi bi-person"></i> Quem abriu</h2>
+      <div class="fw-semibold">{{ pessoa.nome if pessoa else c.nome }}</div>
+      <div class="text-break"><a href="mailto:{{ c.email }}">{{ c.email }}</a></div>
+      {% if pessoa %}<div class="text-body-secondary">{{ pessoa.setor or 'setor não informado' }} · usa o portal</div>
+      {% else %}<div class="text-body-secondary">ainda não entrou no portal (recebe só por e-mail)</div>{% endif %}
+      {% if outros %}
+      <h3 class="tc-sub">Outros chamados abertos desta pessoa</h3>
+      <ul class="mini-lista">{% for o in outros %}<li><a href="{{ url_for('ti.chamado', chamado_id=o.id) }}">#{{ o.id }}</a> {{ titulo_chamado(o)|truncate(40) }} <span class="text-body-secondary">· {{ o.status|lower }}</span></li>{% endfor %}</ul>
+      {% endif %}
+      {% if c.mais_um %}<h3 class="tc-sub">Também afetados</h3><div><span class="mais-um">+{{ c.mais_um|length }}</span> {{ c.mais_um|map(attribute='nome')|join(', ') }}</div>{% endif %}
+      {% if mesclados %}<h3 class="tc-sub">Duplicados juntados aqui</h3><ul class="mini-lista">{% for m in mesclados %}<li><a href="{{ url_for('ti.chamado', chamado_id=m.id) }}">#{{ m.id }}</a> {{ m.nome }}</li>{% endfor %}</ul>{% endif %}
+    </div></section>
+
+    {% if pode('aviso.publicar') %}
+    <form class="card shadow-sm" method="post" action="{{ url_for('ti.ligar_aviso', chamado_id=c.id) }}"><div class="card-body small">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h2 class="h6 fw-bold mb-2"><i class="bi bi-megaphone"></i> Incidente</h2>
+      {% if aviso_ligado %}<div class="mb-2">Ligado a <b>{{ aviso_ligado.titulo }}</b>{% if aviso_ligado.encerrado_em %} (encerrado){% endif %}</div>{% endif %}
+      <div class="input-group input-group-sm">
+        <select class="form-select" name="aviso_id" aria-label="Incidente">
+          <option value="">— nenhum —</option>
+          {% for a in incidentes %}<option value="{{ a.id }}" {{ 'selected' if c.aviso_id == a.id }}>{{ a.titulo }}{{ ' (interno)' if not a.publico }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-outline-secondary" type="submit">Ligar</button>
+      </div>
+      <div class="form-text">Ligado, o chamado recebe as atualizações e é resolvido junto com o incidente em <a href="{{ url_for('ti.avisos') }}">Incidentes</a>.</div>
+    </div></form>
+    {% endif %}
+
+    {% if pode('chamado.tempo') %}
+    <section class="card shadow-sm"><div class="card-body small">
+      <h2 class="h6 fw-bold mb-2"><i class="bi bi-stopwatch"></i> Tempo gasto{% if tempo_total %} · {{ sla_minutos(tempo_total) }}{% endif %}</h2>
+      {% if tempos %}<ul class="mini-lista">{% for t in tempos %}<li>{{ t.minutos }} min · {{ t.nome }}{% if t.nota %} — {{ t.nota }}{% endif %} <span class="text-body-secondary">· {{ t.quando|quando }}</span></li>{% endfor %}</ul>{% endif %}
+      <form method="post" action="{{ url_for('ti.tempo', chamado_id=c.id) }}" class="d-flex gap-1">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input class="form-control form-control-sm" style="max-width: 90px" type="number" name="minutos" min="1" max="1440" placeholder="min" aria-label="Minutos" required>
+        <input class="form-control form-control-sm" name="nota" maxlength="200" placeholder="o que fez (opcional)" aria-label="Nota do tempo">
+        <button class="btn btn-sm btn-outline-secondary">Registrar</button>
+      </form>
+    </div></section>
+    {% endif %}
+
+    {% if c.avaliacao or c.avaliacao_comentario %}
+    <section class="card shadow-sm"><div class="card-body small">
+      <h2 class="h6 fw-bold mb-2"><i class="bi bi-star"></i> Avaliação</h2>
+      <div class="text-warning-emphasis">{{ '★' * (c.avaliacao or 0) }}{{ '☆' * (5 - (c.avaliacao or 0)) }}</div>
+      {% if c.avaliacao_comentario %}<div class="pre">{{ c.avaliacao_comentario }}</div>{% endif %}
+    </div></section>
+    {% endif %}
+  </aside>
+</div>
+
+{# ---------- diálogos (teclado: c, m) ---------- #}
+{% if aberto and pode('chamado.status') %}
+<dialog id="dlg-concluir" class="dialogo" aria-labelledby="tit-concluir">
+  <form method="post" action="{{ url_for('ti.mudar_status', id=c.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="volta" value="{{ request.path }}">
+    <input type="hidden" name="status" value="Concluído">
+    <h2 class="h5" id="tit-concluir"><i class="bi bi-check2-circle"></i> Concluir #{{ c.id }}</h2>
+    <label class="form-label fw-semibold" for="solucao">O que foi feito?{% if not regras_conc.solucao_obrigatoria %} <span class="text-body-secondary fw-normal">(opcional)</span>{% endif %}</label>
+    <textarea class="form-control" id="solucao" name="solucao" rows="4" maxlength="1000" placeholder="Ex.: toner trocado e fila de impressão limpa" {{ 'required minlength=3' if regras_conc.solucao_obrigatoria }}>{{ c.solucao or '' }}</textarea>
+    <label class="form-label fw-semibold mt-2" for="causa">Causa{% if not regras_conc.causa_obrigatoria %} <span class="text-body-secondary fw-normal">(opcional)</span>{% endif %}</label>
+    <select class="form-select" id="causa" name="causa" {{ 'required' if regras_conc.causa_obrigatoria }}><option value="">—</option>{% for x in causas %}<option {{ 'selected' if c.causa == x }}>{{ x }}</option>{% endfor %}</select>
+    {% if pode('conhecimento.editar') %}<label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="artigo" value="1"> Também criar um rascunho de artigo na Ajuda com esta solução</label>{% endif %}
+    {% set n = 1 + c.mais_um|length %}
+    <p class="form-text mb-0">{% if n > 1 %}{{ n }} pessoas recebem a solução por e-mail.{% else %}Quem abriu recebe a solução por e-mail e confirma no portal.{% endif %}</p>
+    <div class="d-flex gap-2 justify-content-end mt-3">
+      <button class="btn btn-outline-secondary" formmethod="dialog" formnovalidate>Cancelar</button>
+      <button class="btn btn-success" type="submit">Concluir</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% if aberto and pode('chamado.mesclar') %}
+<dialog id="dlg-mesclar" class="dialogo" aria-labelledby="tit-mesclar">
+  <form method="post" action="{{ url_for('ti.mesclar', chamado_id=c.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2 class="h5" id="tit-mesclar"><i class="bi bi-intersect"></i> Juntar duplicados</h2>
+    <label class="form-label fw-semibold" for="principal">Este chamado é o mesmo problema do nº</label>
+    <input class="form-control" id="principal" name="principal" type="number" min="1" placeholder="Ex.: 120" inputmode="numeric">
+    <p class="form-text">Quem abriu este e o +1 dele passam para o +1 do principal; a conversa daqui aparece lá; este é encerrado.</p>
+    <label class="form-label fw-semibold" for="juntar">…ou traga para cá os nºs</label>
+    <input class="form-control" id="juntar" name="juntar" placeholder="Ex.: 131, 132">
+    <div class="d-flex gap-2 justify-content-end mt-3">
+      <button class="btn btn-outline-secondary" formmethod="dialog" formnovalidate>Cancelar</button>
+      <button class="btn btn-primary" type="submit">Juntar</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% if pode('chamado.dividir') and not c.mesclado_em %}
+<dialog id="dlg-dividir" class="dialogo" aria-labelledby="tit-dividir">
+  <form method="post" action="{{ url_for('ti.dividir', chamado_id=c.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2 class="h5" id="tit-dividir"><i class="bi bi-scissors"></i> Dividir: separar parte do pedido</h2>
+    <label class="form-label fw-semibold" for="div-desc">O que vai para o chamado novo</label>
+    <textarea class="form-control" id="div-desc" name="descricao" rows="3" maxlength="5000" required minlength="5" placeholder="Ex.: também pediu acesso à pasta do Financeiro"></textarea>
+    <label class="form-label fw-semibold mt-2" for="div-cat">Categoria</label>
+    <select class="form-select" id="div-cat" name="categoria">{% for cat in CATEGORIAS %}<option value="{{ cat.chave }}" {{ 'selected' if c.categoria == cat.chave }}>{{ cat.rotulo }}</option>{% endfor %}</select>
+    {% if c.equipamento_codigo %}<label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="com_equipamento" value="1" checked> Mesmo equipamento ({{ c.equipamento_codigo }})</label>{% endif %}
+    <p class="form-text mb-0">O chamado novo fica no nome de {{ c.nome }}, com você como responsável.</p>
+    <div class="d-flex gap-2 justify-content-end mt-3">
+      <button class="btn btn-outline-secondary" formmethod="dialog" formnovalidate>Cancelar</button>
+      <button class="btn btn-primary" type="submit">Criar chamado</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+<dialog id="dlg-atalhos" class="dialogo" aria-labelledby="tit-atalhos">
+  <h2 class="h5" id="tit-atalhos"><i class="bi bi-keyboard"></i> Atalhos nesta tela</h2>
+  <dl class="atalhos">
+    <dt><kbd>r</kbd> / <kbd>n</kbd></dt><dd>responder ao colaborador / nota interna</dd>
+    <dt><kbd>a</kbd></dt><dd>assumir</dd>
+    <dt><kbd>c</kbd></dt><dd>concluir (pede a solução)</dd>
+    <dt><kbd>m</kbd></dt><dd>juntar a outro chamado</dd>
+    <dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>próximo / anterior da fila</dd>
+    <dt><kbd>u</kbd></dt><dd>voltar para a fila</dd>
+    <dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>enviar</dd>
+    <dt><kbd>Esc</kbd></dt><dd>sair do campo de texto / fechar</dd>
+  </dl>
+  <form method="dialog"><button class="btn btn-primary">Fechar</button></form>
+</dialog>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='console.js') }}"></script>{% endblock %}

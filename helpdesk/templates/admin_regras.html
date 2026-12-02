@@ -1,0 +1,50 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Regras de automação{% endblock %}
+{% block conteudo %}
+{% set v = valores %}
+<a href="{{ url_for('admin.configuracoes') }}" class="voltar"><i class="bi bi-arrow-left"></i> Configurações</a>
+<h1 class="h4 fw-bold mb-1">Regras de automação</h1>
+<p class="text-body-secondary small">Agem sozinhas quando o chamado é aberto, ganha um +1 ou muda de categoria. Cada regra age uma vez por chamado, nunca baixa a prioridade, não mexe em prioridade ajustada à mão e só atribui chamado sem responsável. O chamado mostra qual regra agiu e por quê.</p>
+
+<details class="card shadow-sm mb-4" {{ 'open' if v or not regras }}>
+  <summary class="card-body fw-bold"><i class="bi bi-plus-lg"></i> Nova regra</summary>
+  <form method="post" class="card-body pt-0">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="row g-2">
+      <div class="col-md-8"><label class="form-label small fw-semibold" for="r-nome">Nome</label><input class="form-control" id="r-nome" name="nome" maxlength="80" required value="{{ v.nome or '' }}" placeholder="Ex.: Impressoras com o Carlos"></div>
+      <div class="col-md-4"><label class="form-label small fw-semibold" for="r-ordem">Ordem</label><input class="form-control" id="r-ordem" type="number" name="ordem" min="1" max="999" value="{{ v.ordem or 100 }}"></div>
+      <div class="col-12"><h2 class="h6 fw-bold mt-2 mb-0">Se… <span class="fw-normal small text-body-secondary">(todas as condições preenchidas precisam bater)</span></h2></div>
+      <div class="col-md-4"><label class="form-label small" for="r-cat">Categoria</label><select class="form-select form-select-sm" id="r-cat" name="categoria"><option value="">qualquer</option>{% for c in CATEGORIAS %}<option value="{{ c.chave }}" {{ 'selected' if v.categoria == c.chave }}>{{ c.rotulo }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label small" for="r-tipo">Tipo do equipamento</label><select class="form-select form-select-sm" id="r-tipo" name="tipo_equipamento"><option value="">qualquer</option>{% for k, t in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if v.tipo_equipamento == k }}>{{ t.rotulo }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label small" for="r-setor">Setor</label><input class="form-control form-control-sm" id="r-setor" name="setor" value="{{ v.setor or '' }}" placeholder="Ex.: Armazém"></div>
+      <div class="col-md-4"><label class="form-label small" for="r-pes">Pessoas afetadas (no mínimo)</label><input class="form-control form-control-sm" id="r-pes" type="number" min="2" max="100" name="pessoas_min" value="{{ v.pessoas_min or '' }}" placeholder="Ex.: 3"></div>
+      <div class="col-md-4"><label class="form-label small" for="r-pal">Palavras no texto</label><input class="form-control form-control-sm" id="r-pal" name="palavras" value="{{ v.palavras or '' }}" placeholder="urgente, parado, fora do ar"></div>
+      <div class="col-md-4"><label class="form-label small" for="r-ori">Aberto por</label><select class="form-select form-select-sm" id="r-ori" name="origem"><option value="">qualquer</option>{% for k, r in ORIGENS.items() %}<option value="{{ k }}" {{ 'selected' if v.origem == k }}>{{ r }}</option>{% endfor %}</select></div>
+      <div class="col-12"><h2 class="h6 fw-bold mt-2 mb-0">Então…</h2></div>
+      <div class="col-md-4"><label class="form-label small" for="r-resp">Atribuir a</label><select class="form-select form-select-sm" id="r-resp" name="responsavel"><option value="">—</option>{% for t in equipe %}<option value="{{ t.login }}" {{ 'selected' if v.responsavel == t.login }}>{{ t.nome }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label small" for="r-pri">Prioridade</label><select class="form-select form-select-sm" id="r-pri" name="prioridade"><option value="">—</option>{% for k, r in NOMES_PRIORIDADE.items() %}<option value="{{ k }}" {{ 'selected' if v.prioridade == k }}>{{ r }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label small" for="r-seg">Adicionar seguidor</label><select class="form-select form-select-sm" id="r-seg" name="seguidor"><option value="">—</option>{% for t in equipe %}<option value="{{ t.login }}" {{ 'selected' if v.seguidor == t.login }}>{{ t.nome }}</option>{% endfor %}</select></div>
+      <div class="col-12 text-end"><button class="btn btn-primary">Salvar regra</button></div>
+    </div>
+  </form>
+</details>
+
+{% for r in regras %}
+<section class="card shadow-sm mb-2 {{ 'opacity-75' if not r.ativo }}">
+  <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+    <div class="flex-grow-1" style="min-width: 220px">
+      <h2 class="h6 fw-bold mb-1">{{ r.nome }} {% if not r.ativo %}<span class="badge text-bg-secondary">desligada</span>{% endif %}</h2>
+      <div class="small">{{ r.descricao }}</div>
+      <div class="small text-body-secondary">ordem {{ r.ordem }} · agiu em {{ r.vezes }} chamado(s)</div>
+    </div>
+    <form method="post" action="{{ url_for('admin.regra_estado', regra_id=r.id) }}" class="d-flex gap-2">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button class="btn btn-sm btn-outline-secondary" name="acao" value="{{ 'desativar' if r.ativo else 'ativar' }}">{{ 'Desligar' if r.ativo else 'Ligar' }}</button>
+      <button class="btn btn-sm btn-outline-danger" name="acao" value="excluir" data-confirmar="Apagar a regra “{{ r.nome }}”?">Apagar</button>
+    </form>
+  </div>
+</section>
+{% else %}
+<p class="text-center text-body-secondary py-4">Nenhuma regra. Comece por “3 ou mais pessoas → prioridade Alta”.</p>
+{% endfor %}
+{% endblock %}

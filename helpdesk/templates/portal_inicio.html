@@ -1,0 +1,51 @@
+{% extends 'base_portal.html' %}
+{% block titulo %}Início{% endblock %}
+{% block conteudo %}
+<section class="pt-hero">
+  <h1 class="pt-h1">{% if colaborador %}Olá, {{ colaborador.nome.split()[0] }}!{% else %}Como o TI pode ajudar?{% endif %}</h1>
+  <p class="pt-sub mb-0">Abra um chamado em menos de um minuto e acompanhe tudo por aqui, sem precisar perguntar.</p>
+  <form class="pt-busca" action="{{ url_for('colaborador.ajuda') }}" method="get" role="search">
+    <input type="search" name="q" placeholder="Procure na Ajuda: impressora, Wi-Fi, senha…" aria-label="Procurar na Ajuda">
+    <button class="pt-btn" type="submit" aria-label="Procurar"><i class="bi bi-search"></i></button>
+  </form>
+</section>
+
+<div class="pt-atalhos">
+  <a class="pt-atalho principal" href="{{ url_for('publico.abrir_chamado') }}">
+    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+    <div><b>Abrir chamado</b><span>Computador, impressora, ERP, senha…</span></div>
+  </a>
+  {% if colaborador %}
+  <a class="pt-atalho" href="{{ url_for('colaborador.meus_chamados') }}">
+    <i class="bi bi-inboxes" aria-hidden="true"></i>
+    <div><b>Meus chamados</b>
+      <span>{% if resumo and resumo.ativos %}{{ resumo.ativos }} em aberto{% if resumo.voce %} · <strong>{{ resumo.voce }} {{ 'precisa' if resumo.voce == 1 else 'precisam' }} de você</strong>{% endif %}{% else %}Nenhum em aberto agora{% endif %}</span></div>
+    {% if resumo and resumo.novidades %}<span class="pt-ponto ms-auto" title="Tem novidade"><span class="oculto-acessivel">Tem novidade</span></span>{% endif %}
+  </a>
+  {% else %}
+  <a class="pt-atalho" href="{{ url_for('colaborador.entrar') }}">
+    <i class="bi bi-person-check" aria-hidden="true"></i>
+    <div><b>Acompanhar meus chamados</b><span>Entre com o código que chega no seu e-mail. Sem senha.</span></div>
+  </a>
+  {% endif %}
+</div>
+
+{% if populares %}
+<h2 class="pt-h2"><i class="bi bi-lightbulb"></i> Resolva rápido</h2>
+<div class="pt-artigos">
+  {% for a in populares %}
+  <a class="pt-artigo-item" href="{{ url_for('colaborador.artigo', slug=a.slug) }}">
+    <i class="bi bi-{{ icone_categoria(a.categoria) if a.categoria else 'journal-text' }}" aria-hidden="true"></i>
+    <div><b>{{ a.titulo }}</b>{% if a.resumo %}<small>{{ a.resumo }}</small>{% endif %}</div>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<nav class="pt-rodape">
+  <a href="{{ url_for('colaborador.ajuda') }}">Todos os artigos de ajuda</a>
+  {% if colaborador %}<a href="{{ url_for('colaborador.preferencias') }}">Preferências</a>{% endif %}
+  <a href="{{ url_for('ti.chamados') if usuario else url_for('publico.login') }}">Área do TI</a>
+</nav>
+{% endblock %}

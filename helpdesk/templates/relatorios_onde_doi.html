@@ -1,0 +1,77 @@
+{% extends 'base_ti.html' %}
+{% from '_relatorios.html' import navegacao, filtros, kpi_comp, barras, colunas, calor, tabela, exportar, sem_dados with context %}
+{% block titulo %}Relatórios · Onde dói{% endblock %}
+{% block cabeca %}<link href="{{ url_for('static', filename='relatorios.css') }}" rel="stylesheet">{% endblock %}
+{% block conteudo %}
+<div class="cab rel-cab">
+  <div>
+    <h1 class="h3 mb-1">Relatórios</h1>
+    <p class="text-body-secondary mb-0">Onde dói: de onde vêm os chamados abertos no período, quando chegam e o que se repete.</p>
+  </div>
+</div>
+{{ navegacao(aba, f) }}
+{{ filtros(f, 'ti.relatorios_onde_doi') }}
+
+<section aria-labelledby="t-numeros">
+  <h2 id="t-numeros" class="visually-hidden">Números do período</h2>
+  <div class="kpis rel-kpis">{% for k in d.kpis %}{{ kpi_comp(k) }}{% endfor %}</div>
+</section>
+
+{% if not d.total %}
+<div class="card shadow-sm mb-3"><div class="card-body">{{ sem_dados('Nenhum chamado aberto neste período com esses filtros. Tente um período maior ou tire o filtro de setor/categoria.') }}</div></div>
+{% endif %}
+
+<div class="rel-grade">
+  <section class="card shadow-sm"><div class="card-body">
+    {{ barras('por_categoria', d.tabelas.por_categoria, 'categoria', 'n', d.resumos.por_categoria, f) }}
+  </div></section>
+  <section class="card shadow-sm"><div class="card-body">
+    {{ barras('por_setor', d.tabelas.por_setor, 'setor', 'n', d.resumos.por_setor, f,
+              nota='Setor do equipamento; sem equipamento, o de quem abriu.') }}
+  </div></section>
+  <section class="card shadow-sm"><div class="card-body">
+    {{ barras('por_equipamento', d.tabelas.por_equipamento, 'equipamento', 'n', d.resumos.por_equipamento, f,
+              titulo='Equipamentos com mais chamados (10 primeiros)', vazio='Nenhum chamado ligado a equipamento no período.') }}
+  </div></section>
+  <section class="card shadow-sm"><div class="card-body">
+    {{ barras('por_causa', d.tabelas.por_causa, 'causa', 'n', d.resumos.por_causa, f,
+              nota='Causa marcada ao concluir.', vazio='Nenhum chamado resolvido com causa marcada no período.') }}
+  </div></section>
+
+  <section class="card shadow-sm rel-largo"><div class="card-body">
+    <h2 class="h6 fw-bold">Horários de pico <span class="fw-normal text-body-secondary small">(horário local)</span></h2>
+    <div class="rel-grade rel-grade-interna">
+      {{ colunas('pico_hora', d.tabelas.pico_hora, 'hora', 'n', d.resumos.pico_hora, f, vazio='Sem chamados no período.') }}
+      {{ colunas('pico_dia', d.tabelas.pico_dia, 'dia', 'n', d.resumos.pico_dia, f, vazio='Sem chamados no período.') }}
+    </div>
+    {{ calor('pico_matriz', d.tabelas.pico_matriz, d.maior_celula, f, nota='Cada célula traz o número de chamados.') }}
+  </div></section>
+
+  <section class="card shadow-sm" aria-labelledby="t-rec"><div class="card-body">
+    <h2 id="t-rec" class="h6 fw-bold">Problemas recorrentes</h2>
+    <p class="small text-body-secondary">O mesmo problema no mesmo equipamento, ou a mesma causa, 3 vezes ou mais no período: candidatos a manutenção, troca ou artigo na Ajuda.</p>
+    <div class="rel-graf-tit"><h3 class="h6 m-0">Mesmo equipamento, mesmo problema</h3>{{ exportar('recorrentes_equipamento', f) }}</div>
+    {% if d.tabelas.recorrentes_equipamento %}
+    <ul class="list-unstyled rel-lista">
+      {% for r in d.tabelas.recorrentes_equipamento %}
+      <li><b>{{ r.n }}×</b> {{ r.problema }} em <a href="{{ url_for('ti.equipamento', codigo=r.codigo) }}">{{ r.equipamento }} ({{ r.codigo }})</a> · <a href="{{ url_for('ti.chamados', visao='todos', equip=r.codigo, de=f.periodo.de.isoformat(), ate=f.periodo.ate.isoformat()) }}">ver na fila</a></li>
+      {% endfor %}
+    </ul>
+    <details class="rel-ver-tabela"><summary>Ver como tabela</summary>{{ tabela('recorrentes_equipamento', d.tabelas.recorrentes_equipamento) }}</details>
+    {% else %}{{ sem_dados('Nenhum equipamento repetiu o mesmo problema 3 vezes no período.') }}{% endif %}
+    <div class="rel-graf-tit mt-3"><h3 class="h6 m-0">Mesma causa</h3>{{ exportar('recorrentes_causa', f) }}</div>
+    {% if d.tabelas.recorrentes_causa %}
+    {{ tabela('recorrentes_causa', d.tabelas.recorrentes_causa, legenda='Causas marcadas 3 vezes ou mais no período') }}
+    {% else %}{{ sem_dados('Nenhuma causa se repetiu 3 vezes no período.') }}{% endif %}
+  </div></section>
+
+  <section class="card shadow-sm" aria-labelledby="t-evitados"><div class="card-body">
+    <h2 id="t-evitados" class="h6 fw-bold">Chamados evitados <span class="selo st-neutro">estimativa</span></h2>
+    <p class="small text-body-secondary">Não dá para medir com certeza quem desistiu de abrir chamado. A estimativa conta cada voto “isso ajudou” num artigo da Ajuda e cada “+1” (a pessoa apoiou um chamado que já existia em vez de abrir outro igual).</p>
+    <p class="mb-2"><b>{{ numero(d.n_votos) }}</b> pela Ajuda · <b>{{ numero(d.mais_um) }}</b> pelo +1</p>
+    {{ barras('artigos_ajudaram', d.tabelas.artigos_ajudaram, 'artigo', 'n',
+              (d.tabelas.artigos_ajudaram[0].artigo ~ ' foi o que mais ajudou, com ' ~ d.tabelas.artigos_ajudaram[0].n ~ ' voto(s).') if d.tabelas.artigos_ajudaram else '',
+              f, vazio='Nenhum voto “ajudou” no período. Divulgue a Ajuda do portal para os colaboradores.', serie='rel-s3') }}
+  </div></section>
+</div>
+{% endblock %}

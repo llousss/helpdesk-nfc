@@ -1,0 +1,104 @@
+{# Aba "Máquina": dados do agente para a ficha do equipamento e para a tela do dispositivo. Variável: m (agente.preparar). #}
+{% set inv = m.inventario or {} %}
+{% set c = cfg_agente() %}
+<section class="card shadow-sm mb-3 maquina" id="maquina">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+      <h2 class="h6 fw-bold mb-0"><i class="bi bi-cpu"></i> Máquina <span class="fw-normal text-body-secondary">· {{ m.hostname }}</span></h2>
+      <div class="d-flex flex-wrap gap-2 align-items-center small">
+        {% if m.revogado_em %}<span class="selo st-neutro">revogado em {{ m.revogado_em|data_hora }}</span>
+        {% elif m.online %}<span class="selo st-ok"><i class="bi bi-circle-fill" aria-hidden="true"></i> online</span>
+        {% else %}<span class="selo st-alerta">offline</span> <span class="text-body-secondary">último contato {{ m.ultima_vida|quando or 'nunca' }}</span>{% endif %}
+        <span class="text-body-secondary">agente {{ m.versao_agente or '—' }} · inventário {{ m.ultimo_inventario|quando or 'ainda não' }}</span>
+        {% if request.endpoint != 'ti.dispositivo' %}<a href="{{ url_for('ti.dispositivo', dispositivo_id=m.id) }}">detalhes</a>{% endif %}
+      </div>
+    </div>
+
+    {% with compacto=False, chamado_id=None %}{% include "_acoes_remotas.html" %}{% endwith %}
+
+    {% for a in m.alertas_abertos %}
+    <div class="alert alert-warning py-2 small d-flex gap-2 align-items-center"><i class="bi bi-exclamation-triangle"></i>
+      <span class="flex-grow-1"><b>{{ NOMES_REGRA.get(a.regra, a.regra) }}:</b> {{ a.texto }} <span class="text-body-secondary">(desde {{ a.aberto_em|quando }})</span></span>
+      {% if a.chamado_id %}<a href="{{ url_for('ti.chamado', chamado_id=a.chamado_id) }}">chamado #{{ a.chamado_id }}</a>{% endif %}
+    </div>
+    {% endfor %}
+
+    <div class="maquina-grade">
+      <div>
+        <h3 class="maquina-tit">Uso agora</h3>
+        {% for d in m.discos_agora %}
+        {% set livre = (d.livre * 100 / d.total) if d.total else 0 %}
+        <div class="uso"><span>Disco {{ d.letra }}</span><span class="uso-txt">{{ gb(d.livre) }} livres de {{ gb(d.total) }}</span>
+          <div class="uso-barra {{ 'uso-ruim' if livre < c.disco_min_pct else ('uso-atencao' if livre < c.disco_min_pct + 10 else '') }}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (100 - livre)|round|int }}" aria-label="Disco {{ d.letra }} {{ (100 - livre)|round|int }}% usado"><i style="width: {{ (100 - livre)|round|int }}%"></i></div></div>
+        {% else %}<p class="small text-body-secondary">Sem dados de disco ainda.</p>{% endfor %}
+        {% if m.ram_uso_pct is not none %}
+        <div class="uso"><span>Memória (RAM)</span><span class="uso-txt">{{ m.ram_uso_pct }}% em uso de {{ gb(m.vida.ram_total) }}</span>
+          <div class="uso-barra {{ 'uso-ruim' if m.ram_uso_pct >= 95 else ('uso-atencao' if m.ram_uso_pct >= 85 else '') }}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ m.ram_uso_pct }}" aria-label="RAM {{ m.ram_uso_pct }}% em uso"><i style="width: {{ m.ram_uso_pct }}%"></i></div></div>
+        {% endif %}
+        {% set up = (m.vida or {}).uptime_s or inv.uptime_s %}
+        {% if up %}<p class="small mb-0 mt-2"><i class="bi bi-power"></i> Ligada há {{ (up / 3600)|duracao }}{% if up > 7 * 86400 %} <span class="text-warning-emphasis">(sem reiniciar há mais de uma semana)</span>{% endif %}</p>{% endif %}
+      </div>
+
+      <div>
+        <h3 class="maquina-tit">Computador</h3>
+        <dl class="dados">
+          <div><dt>Modelo</dt><dd>{{ [inv.fabricante, inv.modelo]|select|join(' ') or '—' }}</dd></div>
+          <div><dt>Nº de série</dt><dd class="font-monospace">{{ inv.serie or '—' }}</dd></div>
+          <div><dt>Processador</dt><dd>{{ (inv.cpu or {}).nome or '—' }}</dd></div>
+          <div><dt>Memória</dt><dd>{{ gb(inv.ram_bytes) if inv.ram_bytes else '—' }}</dd></div>
+          {% if inv.usuario %}<div><dt>Usuário logado</dt><dd>{{ inv.usuario }}</dd></div>{% endif %}
+          {% for d in inv.discos_fisicos or [] %}<div><dt>Disco físico</dt><dd>{{ d.modelo or '—' }} · {{ d.tipo or '' }} {{ gb(d.tamanho) }} · <span class="{{ 'text-danger fw-semibold' if d.saude and d.saude|lower not in ('healthy', 'ok') }}">{{ {'Healthy': 'saudável', 'Warning': 'atenção', 'Unhealthy': 'com defeito'}.get(d.saude, d.saude or '—') }}</span></dd></div>{% endfor %}
+        </dl>
+      </div>
+
+      <div>
+        <h3 class="maquina-tit">Windows e antivírus</h3>
+        {% set so = inv.so or {} %}
+        {% set av = inv.antivirus or {} %}
+        <dl class="dados">
+          <div><dt>Sistema</dt><dd>{{ so.nome or '—' }} {{ so.exibicao or '' }}</dd></div>
+          <div><dt>Build</dt><dd class="font-monospace">{{ so.build or '—' }}</dd></div>
+          <div><dt>Última atualização</dt><dd>{% if inv.atualizacoes %}{{ inv.atualizacoes[0].id }} em {{ inv.atualizacoes[0].instalada_em|dia }}{% else %}—{% endif %}</dd></div>
+          <div><dt>Antivírus</dt><dd>{% if m.antivirus_ok == 1 %}<span class="selo st-ok">ativo e em dia</span>{% elif m.antivirus_ok == 0 %}<span class="selo st-alerta">desligado ou desatualizado</span>{% else %}—{% endif %}
+            {{ (av.produtos or [])|map(attribute='nome')|select|join(', ') }}</dd></div>
+          {% if av.defender %}<div><dt>Definições</dt><dd>{{ av.defender.definicoes_em|quando or '—' }}{% if not av.defender.tempo_real %} · <span class="text-danger">proteção em tempo real desligada</span>{% endif %}</dd></div>{% endif %}
+        </dl>
+      </div>
+
+      <div class="maquina-rede">
+        <h3 class="maquina-tit">Rede</h3>
+        {% for a in inv.rede or [] %}
+        <dl class="dados mb-2">
+          <div><dt>{{ 'Wi-Fi' if a.tipo == 'wifi' else ('Cabo' if a.tipo == 'cabo' else 'Rede') }}</dt><dd class="font-monospace">{{ a.ipv4|join(', ') or '—' }}{% if a.mascara4 %} / {{ a.mascara4 }}{% endif %}</dd></div>
+          <div><dt>Gateway · DNS</dt><dd class="font-monospace">{{ a.gateway4|join(', ') or '—' }} · {{ a.dns|join(', ') or '—' }}</dd></div>
+          <div><dt>MAC · DHCP</dt><dd class="font-monospace">{{ a.mac or '—' }} · {{ 'automático (DHCP)' if a.dhcp else 'fixo' }}</dd></div>
+        </dl>
+        {% else %}<p class="small text-body-secondary">Sem dados de rede ainda.</p>{% endfor %}
+      </div>
+    </div>
+
+    {% if inv %}
+    <div class="maquina-extra">
+      <details>
+        <summary>Impressoras instaladas ({{ (inv.impressoras or [])|length }})</summary>
+        <ul class="small mb-0">{% for p in inv.impressoras or [] %}<li>{{ p.nome }}{% if p.padrao %} <span class="selo st-ok">padrão</span>{% endif %} <span class="text-body-secondary">· {{ p.status or '' }}{% if p.fila %} · {{ p.fila }} na fila{% endif %}</span></li>{% endfor %}</ul>
+      </details>
+      <details>
+        <summary>Programas instalados ({{ (inv.software or [])|length }})</summary>
+        <table class="table table-sm small mb-0"><thead><tr><th>Programa</th><th>Versão</th><th>Editor</th></tr></thead><tbody>
+        {% for s in inv.software or [] %}<tr><td>{{ s.nome }}</td><td class="font-monospace">{{ s.versao or '' }}</td><td>{{ s.editor or '' }}</td></tr>{% endfor %}
+        </tbody></table>
+      </details>
+      <details>
+        <summary>Erros do Windows nas últimas 24 h ({{ (inv.eventos or [])|length }})</summary>
+        <ul class="small mb-0">{% for e in inv.eventos or [] %}<li><b>{{ e.fonte }}</b> ({{ e.log }} {{ e.id }}, {{ e.quantidade }}×, último {{ e.ultimo_em|quando }}): <span class="text-body-secondary">{{ e.mensagem or '' }}</span></li>{% else %}<li>Nenhum erro crítico.</li>{% endfor %}</ul>
+      </details>
+      <details {{ 'open' if m.mudancas and m.mudancas|length < 6 }}>
+        <summary>Histórico de mudanças ({{ m.mudancas|length }})</summary>
+        <ul class="small mb-0">{% for x in m.mudancas %}<li><span class="text-body-secondary">{{ x.quando|data_hora }}</span> — {{ x.texto }}</li>{% else %}<li>Nada mudou desde o primeiro inventário.</li>{% endfor %}</ul>
+      </details>
+    </div>
+    {% endif %}
+    <p class="small text-body-secondary mt-3 mb-0"><i class="bi bi-shield-lock"></i> O agente só lê dados técnicos desta máquina. <a href="{{ url_for('colaborador.ajuda_agente') }}" target="_blank" rel="noopener">O que é coletado (aviso aos colaboradores)</a></p>
+  </div>
+</section>

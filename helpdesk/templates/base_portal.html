@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+{% include '_head.html' %}
+<link href="{{ url_for('static', filename='portal.css') }}" rel="stylesheet">
+<link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='icone.svg') }}">
+<meta name="theme-color" content="#212529">
+<title>{% block titulo %}Suporte TI{% endblock %} · Suporte TI</title>
+</head>
+<body class="pt-body">
+{% set ep = request.endpoint or '' %}
+{% set aba = 'inicio' if ep == 'publico.inicio' else ('abrir' if ep == 'publico.abrir_chamado' else ('ajuda' if ep.startswith('colaborador.ajuda') or ep == 'colaborador.artigo' else ('conta' if ep in ('colaborador.preferencias', 'colaborador.entrar', 'colaborador.bem_vindo') else ('meus' if ep.startswith('colaborador.') and ep not in ('colaborador.avisos',) else '')))) %}
+<a class="oculto-acessivel" href="#conteudo">Pular para o conteúdo</a>
+<header class="pt-topo">
+  <div class="pt-topo-in">
+    <a class="pt-marca" href="{{ url_for('publico.inicio') }}"><img src="{{ url_for('static', filename='icone.svg') }}" alt="" height="26"> <span>Suporte TI</span></a>
+    <nav class="pt-nav" aria-label="Portal">
+      {% if colaborador %}<a href="{{ url_for('colaborador.meus_chamados') }}" class="{{ 'ativo' if aba == 'meus' }}"><i class="bi bi-inboxes"></i> Meus chamados</a>{% endif %}
+      <a href="{{ url_for('colaborador.ajuda') }}" class="{{ 'ativo' if aba == 'ajuda' }}"><i class="bi bi-life-preserver"></i> Ajuda</a>
+      <a href="{{ url_for('publico.abrir_chamado') }}" class="pt-nav-abrir"><i class="bi bi-plus-lg"></i> Abrir chamado</a>
+    </nav>
+    <div class="pt-conta">
+      {% if colaborador %}
+      {% set n_sino = sino_nao_lidas() %}<a class="pt-sino {{ 'ativo' if ep == 'colaborador.avisos' }}" href="{{ url_for('colaborador.avisos') }}" aria-label="Novidades{{ ': %d não lida%s' % (n_sino, 's' if n_sino > 1 else '') if n_sino }}" title="Novidades"><i class="bi bi-bell{{ '-fill' if n_sino }}" aria-hidden="true"></i>{% if n_sino %}<span class="pt-sino-n" aria-hidden="true">{{ n_sino if n_sino < 100 else '99+' }}</span>{% endif %}</a>
+      <a class="pt-conta-btn" href="{{ url_for('colaborador.preferencias') }}" title="{{ colaborador.nome }} · preferências"><span class="pt-avatar" aria-hidden="true">{{ colaborador.nome[:1]|upper }}</span><span class="d-none d-sm-inline">{{ colaborador.nome.split()[0] }}</span></a>
+      {% else %}
+      <a class="pt-conta-btn" href="{{ url_for('colaborador.entrar', proximo=request.full_path.rstrip('?') if ep not in ('colaborador.entrar', 'publico.inicio') else None) }}"><span class="pt-avatar" aria-hidden="true"><i class="bi bi-person"></i></span>Entrar</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+
+{% block avisos %}
+{% set lista_avisos = avisos_portal() %}
+{% if lista_avisos %}
+<section class="pt-avisos" aria-label="Avisos do TI">
+  {% for a in lista_avisos %}
+  <div class="pt-aviso pt-aviso-{{ a.nivel }}" role="status">
+    <i class="bi {{ 'bi-x-octagon-fill' if a.nivel == 'critico' else ('bi-exclamation-triangle-fill' if a.nivel == 'aviso' else 'bi-info-circle-fill') }}" aria-hidden="true"></i>
+    <div><b>{{ a.titulo }}</b>{% if a.texto %}<span class="pre">{{ a.texto }}</span>{% endif %}<small>Aviso do TI · {{ (a.atualizado_em or a.criado_em)|quando }}</small></div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}
+
+<main id="conteudo" class="pt-main {% block largura %}{% endblock %}">
+{% with msgs = get_flashed_messages(with_categories=true) %}
+{% for cat, msg in msgs %}
+<div class="pt-flash {{ 'ok' if cat == 'ok' else 'erro' }}" role="status"><i class="bi {{ 'bi-check-circle-fill' if cat == 'ok' else 'bi-exclamation-triangle-fill' }}"></i><span>{{ msg }}</span></div>
+{% endfor %}
+{% endwith %}
+{% block conteudo %}{% endblock %}
+</main>
+
+<nav class="pt-tab" aria-label="Portal (celular)">
+  <a href="{{ url_for('publico.inicio') }}" class="{{ 'ativo' if aba == 'inicio' }}"><i class="bi bi-house{{ '-fill' if aba == 'inicio' }}"></i>Início</a>
+  <a href="{{ url_for('colaborador.meus_chamados') }}" class="{{ 'ativo' if aba == 'meus' }}"><i class="bi bi-inboxes{{ '-fill' if aba == 'meus' }}"></i>Meus chamados</a>
+  <a href="{{ url_for('publico.abrir_chamado') }}" class="pt-tab-abrir {{ 'ativo' if aba == 'abrir' }}"><i class="bi bi-plus-lg"></i>Abrir</a>
+  <a href="{{ url_for('colaborador.ajuda') }}" class="{{ 'ativo' if aba == 'ajuda' }}"><i class="bi bi-life-preserver"></i>Ajuda</a>
+</nav>
+<script src="{{ url_for('static', filename='celular.js') }}"></script>
+<script src="{{ url_for('static', filename='portal.js') }}"></script>
+</body>
+</html>

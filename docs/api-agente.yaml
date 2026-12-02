@@ -1,0 +1,842 @@
+openapi: 3.1.0
+info:
+  title: API do agente das máquinas (HelpDesk TI)
+  version: "1.1"
+  description: |
+    API usada pelo agente instalado nas máquinas para se registrar, avisar que está vivo, enviar o inventário e
+    baixar atualizações (fase 05) e, desde a fase 06 (agente 1.1.0; atual 1.1.2), receber ações remotas de um
+    catálogo fechado (GET /comandos) e contar o resultado (POST /comandos/{comando_id}/estado).
+
+    **Esquema de assinatura (Ed25519).** Não há sessão nem CSRF: cada pedido é assinado com a chave privada do
+    dispositivo (gerada na máquina, nunca sai de lá). Os cabeçalhos são `X-Agente-Id`, `X-Agente-Tempo` (segundos
+    Unix), `X-Agente-Nonce` (16 a 64 caracteres `A-Za-z0-9_-`) e `X-Agente-Assinatura` (base64 de 64 bytes).
+    O texto assinado, em UTF-8 e com `\n` entre as linhas, é
+    `HELPDESK-AGENTE-1\nMÉTODO\ncaminho\nid\ntempo\nnonce\nsha256(corpo)` (método em maiúsculas, caminho sem query,
+    sha256 em hexadecimal do corpo; corpo vazio no GET). O servidor recusa assinatura inválida, relógio fora de
+    ±300 s e nonce repetido (cada nonce vale uma vez por dispositivo). O registro é assinado com a própria chave
+    nova (prova de que o agente tem a privada) e `id` vazio no texto, e exige o código de registro gerado pelo TI.
+    Toda resposta JSON sai assinada pelo servidor em `X-Servidor-Assinatura`, com o texto
+    `HELPDESK-SERVIDOR-1\nstatus\ncaminho\nnonce do pedido\nsha256(corpo)`; o agente descarta resposta sem
+    assinatura válida. Pacotes de atualização têm uma terceira assinatura (de publicação, conferida pelo agente
+    sobre o manifesto `HELPDESK-PACOTE-1\n{json canônico}`). Com `AGENTE_MODO=desligado` todas as rotas
+    respondem 503.
+
+    **Validação.** O JSON do agente nunca é confiável: textos são normalizados e cortados no tamanho máximo,
+    listas são cortadas na quantidade máxima e valores fora do tipo viram nulos; isso não gera erro 400. Só JSON
+    inválido ou que não seja objeto (400 `json`) é recusado.
+
+    **Erros.** Sempre `{erro, mensagem}`. Códigos: json, assinatura, relogio, replay, revogado, codigo, chave,
+    pedido, tamanho, limite, desligado. Retry-After: revogado 86400, desligado 3600, limite 120 (segundos).
+servers:
+  - url: /api/agente/v1
+    description: Caminho relativo ao servidor do HelpDesk. O caminho assinado inclui o prefixo /api/agente/v1.
+tags:
+  - name: Registro
+  - name: Operação
+  - name: Ações remotas
+  - name: Atualização
+security:
+  - agenteId: []
+    agenteTempo: []
+    agenteNonce: []
+    agenteAssinatura: []
+paths:
+  /registrar:
+    post:
+      tags: [Registro]
+      operationId: registrar
+      summary: Registra uma máquina nova
+      description: |
+        Enrolamento com código de registro (único ou de lote) e chave pública nova. Não usa `X-Agente-Id`
+        (o texto assinado leva o id vazio); o servidor devolve o `id` do dispositivo. Limite: 10 por hora por IP.
+        Corpo de até 8 KB.
+      security:
+        - agenteTempo: []
+          agenteNonce: []
+          agenteAssinatura: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registro'
+      responses:
+        '201':
+          $ref: '#/components/responses/Registrado'
+        '400':
+          $ref: '#/components/responses/Json400'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '409':
+          description: Chave pública já registrada antes (`chave`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+        '411':
+          $ref: '#/components/responses/SemContentLength'
+        '413':
+          $ref: '#/components/responses/CorpoGrande'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Desligado'
+  /vida:
+    post:
+      tags: [Operação]
+      operationId: vida
+      summary: Sinal de vida (a cada ~60 s)
+      description: |
+        Estado leve da máquina. Responde com a configuração atual do agente e, se houver, a atualização
+        disponível. Corpo de até 32 KB. Limite: 6 por minuto por dispositivo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Vida'
+      responses:
+        '200':
+          $ref: '#/components/responses/OkConfig'
+        '400':
+          $ref: '#/components/responses/Json400'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Revogado'
+        '411':
+          $ref: '#/components/responses/SemContentLength'
+        '413':
+          $ref: '#/components/responses/CorpoGrande'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Desligado'
+  /inventario:
+    post:
+      tags: [Operação]
+      operationId: inventario
+      summary: Inventário completo da máquina
+      description: |
+        Hardware, sistema, rede, antivírus, impressoras, software e eventos. O servidor compara com o inventário
+        anterior para registrar o histórico de mudanças e avaliar alertas. `usuario` só é gravado se a coleta do
+        usuário estiver ligada (`coletar_usuario`). Corpo de até 1 MB. Limite: 8 por hora por dispositivo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Inventario'
+      responses:
+        '200':
+          $ref: '#/components/responses/OkConfig'
+        '400':
+          $ref: '#/components/responses/Json400'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Revogado'
+        '411':
+          $ref: '#/components/responses/SemContentLength'
+        '413':
+          $ref: '#/components/responses/CorpoGrande'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Desligado'
+  /comandos:
+    get:
+      tags: [Ações remotas]
+      operationId: comandos
+      summary: Ações da fila desta máquina, assinadas agora (fase 06)
+      description: |
+        O agente chama quando a resposta de vida/inventário traz `acoes.pendentes = true`. Cada item é um comando
+        do CATÁLOGO, assinado pela chave do servidor no momento da entrega (texto `HELPDESK-COMANDO-1\n` + JSON
+        canônico do objeto `comando`), válido por 10 min, com `id` aleatório que o agente nunca aceita duas vezes.
+        O agente confere assinatura, destinatário, validade, id, catálogo e parâmetros antes de qualquer coisa.
+        Chave geral desligada: lista vazia e `acoes_ligadas: false` (o agente passa a recusar qualquer comando);
+        com AGENTE_MODO=desligado a rota responde 503 como as outras. O pedido não pode ter corpo. Limite: 12 por minuto por dispositivo.
+      responses:
+        '200':
+          description: Comandos entregues (a ação passa para "entregue").
+          headers:
+            X-Servidor-Assinatura:
+              $ref: '#/components/headers/XServidorAssinatura'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [acoes_ligadas, comandos]
+                properties:
+                  acoes_ligadas: {type: boolean}
+                  comandos:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      required: [comando, assinatura]
+                      properties:
+                        assinatura: {type: string, description: Ed25519 (base64) da chave do servidor}
+                        comando:
+                          type: object
+                          required: [v, id, dispositivo, acao, parametros, simulacao, emitido, expira]
+                          properties:
+                            v: {type: integer, enum: [1]}
+                            id: {type: string, pattern: '^[a-f0-9]{32}$'}
+                            dispositivo: {type: string, pattern: '^[a-f0-9]{32}$'}
+                            acao:
+                              type: string
+                              enum: [inventario, spooler, dhcp_renovar, dns_limpar, gpupdate, mensagem, diagnostico,
+                                     reiniciar, rede_ip, desinstalar]
+                            parametros:
+                              type: object
+                              description: |
+                                Por ação (o agente recusa chave a mais): spooler {limpar_fila}; mensagem {texto ≤ 300};
+                                reiniciar {aviso_min 1–60, adiamentos 0–3, adiar_min 15–240}; rede_ip {mac, adaptador,
+                                modo fixo|dhcp, prazo_s 30–300, ip_anterior, ip, prefixo 8–30, gateway, dns[1–2]};
+                                as outras: {}.
+                            simulacao: {type: boolean, description: true = só registrar o que faria}
+                            emitido: {type: integer, description: unix}
+                            expira: {type: integer, description: 'unix; emitido + 600'}
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Revogado'
+        '413':
+          $ref: '#/components/responses/CorpoGrande'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Desligado'
+  /comandos/{comando_id}/estado:
+    post:
+      tags: [Ações remotas]
+      operationId: comandoEstado
+      summary: O agente conta o que aconteceu com uma ação (fase 06)
+      description: |
+        Pedido assinado como os outros; o comando tem de ser DESTA máquina (senão 404). Transições aceitas:
+        executando (de entregue), adiada (reinício adiado pelo usuário), aplicado (troca de IP: só conclui se o
+        pedido chegou do IP novo, senão 409), concluida, falhou, recusada, revertida (só rede). Resultado atrasado
+        de ação já expirada ainda é aceito. Repetir o mesmo estado devolve `repetido: true`. O diagnóstico vai em
+        `pacote` (zip em base64, até 3 MB). Limite: 40 por minuto por dispositivo; corpo até ~4 MB.
+      parameters:
+        - name: comando_id
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[a-f0-9]{32}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [situacao]
+              properties:
+                situacao:
+                  type: string
+                  enum: [executando, adiada, aplicado, concluida, falhou, recusada, revertida]
+                resultado: {type: string, maxLength: 300}
+                saida: {type: string, maxLength: 4000}
+                simulado: {type: boolean}
+                ip: {type: string, description: 'aplicado em DHCP: o IP que a máquina recebeu'}
+                pacote: {type: string, description: zip do diagnóstico em base64}
+      responses:
+        '200':
+          description: Registrado.
+          headers:
+            X-Servidor-Assinatura:
+              $ref: '#/components/headers/XServidorAssinatura'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+                  confirmado: {type: boolean, description: 'aplicado: troca de IP confirmada pelo IP novo'}
+                  repetido: {type: boolean}
+        '400':
+          description: Situação inválida, JSON ruim ou pacote de diagnóstico que não é zip (resposta assinada).
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Revogado'
+        '404':
+          description: Comando desconhecido ou de outra máquina (resposta assinada).
+        '409':
+          description: Transição não aceita ou confirmação de IP vinda de outro endereço (resposta assinada).
+        '413':
+          $ref: '#/components/responses/CorpoGrande'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Desligado'
+  /atualizacao/{versao}:
+    get:
+      tags: [Atualização]
+      operationId: atualizacao
+      summary: Baixa o pacote da versão alvo do agente
+      description: |
+        Devolve o ZIP da versão alvo publicada. Só dispositivos registrados baixam (pedido assinado). A resposta
+        NÃO leva `X-Servidor-Assinatura`: a integridade vem da assinatura de publicação (chave que fica fora do
+        servidor), que o agente confere sobre o manifesto, mais o SHA-256 e o tamanho do manifesto. Limite:
+        4 por hora por dispositivo. O pedido não pode ter corpo.
+      parameters:
+        - name: versao
+          in: path
+          required: true
+          description: Versão alvo informada em `atualizacao.versao` (a mesma publicada pelo servidor).
+          schema:
+            type: string
+            pattern: '^\d{1,4}\.\d{1,4}\.\d{1,4}$'
+      responses:
+        '200':
+          description: Pacote ZIP do agente.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Revogado'
+        '404':
+          description: Não é a versão alvo atual, ou o arquivo não existe. Resposta sem corpo JSON assinado.
+        '413':
+          $ref: '#/components/responses/CorpoGrande'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Desligado'
+components:
+  securitySchemes:
+    agenteId:
+      type: apiKey
+      in: header
+      name: X-Agente-Id
+      description: Id do dispositivo (32 caracteres hexadecimais minúsculos), devolvido no registro. Ausente no registro.
+    agenteTempo:
+      type: apiKey
+      in: header
+      name: X-Agente-Tempo
+      description: Horário Unix (segundos) do pedido; precisa estar a até 300 s do relógio do servidor.
+    agenteNonce:
+      type: apiKey
+      in: header
+      name: X-Agente-Nonce
+      description: Valor aleatório de 16 a 64 caracteres `A-Za-z0-9_-`, único por dispositivo (repetição gera 401 `replay`).
+    agenteAssinatura:
+      type: apiKey
+      in: header
+      name: X-Agente-Assinatura
+      description: Base64 da assinatura Ed25519 (64 bytes) do texto canônico do pedido.
+  headers:
+    XServidorAssinatura:
+      description: Base64 da assinatura Ed25519 do servidor sobre `HELPDESK-SERVIDOR-1\nstatus\ncaminho\nnonce do pedido\nsha256(corpo)`.
+      schema:
+        type: string
+    RetryAfter:
+      description: Segundos até tentar de novo (revogado 86400, desligado 3600, limite 120).
+      schema:
+        type: integer
+  responses:
+    Registrado:
+      description: Dispositivo registrado.
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RegistroResposta'
+    OkConfig:
+      description: Recebido. Traz a configuração atual do agente.
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+              - $ref: '#/components/schemas/RespostaConfig'
+    Json400:
+      description: Corpo não é JSON válido ou não é um objeto (`json`); no registro também chave pública ou nonce inválidos (`pedido`).
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+    NaoAutenticado:
+      description: |
+        Assinatura inválida ou dispositivo desconhecido (`assinatura`), relógio fora de ±300 s (`relogio`),
+        nonce repetido (`replay`) ou, no registro, código inválido, vencido ou já usado (`codigo`).
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+    Revogado:
+      description: Dispositivo revogado pelo TI (`revogado`). O agente deve parar de tentar (Retry-After de 24 h).
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+    SemContentLength:
+      description: POST sem `Content-Length` (`tamanho`).
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+    CorpoGrande:
+      description: Corpo maior que o limite da rota (`tamanho`).
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+    LimiteExcedido:
+      description: |
+        Muitos pedidos (`limite`): limite da rota por dispositivo (por IP no registro) ou 60 assinaturas
+        recusadas por minuto no mesmo IP.
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+    Desligado:
+      description: Servidor com `AGENTE_MODO=desligado` (`desligado`). O agente espera e tenta mais tarde.
+      headers:
+        X-Servidor-Assinatura:
+          $ref: '#/components/headers/XServidorAssinatura'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+  schemas:
+    Erro:
+      type: object
+      required: [erro, mensagem]
+      properties:
+        erro:
+          type: string
+          enum: [json, assinatura, relogio, replay, revogado, codigo, chave, pedido, tamanho, limite, desligado]
+        mensagem:
+          type: string
+          description: Texto em português para o log do agente.
+    Versao:
+      type: string
+      pattern: '^\d{1,4}\.\d{1,4}\.\d{1,4}$'
+      description: Versão do agente (x.y.z). Outro formato é ignorado.
+    Disco:
+      type: object
+      description: Volume lógico. Itens sem `letra` ou sem `total` positivo são descartados; `livre` é limitado a `total`.
+      properties:
+        letra:
+          type: string
+          maxLength: 3
+          description: Letra da unidade; o servidor normaliza para o formato `C:`.
+        rotulo:
+          type: [string, 'null']
+          maxLength: 40
+        sistema_arquivos:
+          type: [string, 'null']
+          maxLength: 10
+        total:
+          type: integer
+          minimum: 1
+          description: Bytes.
+        livre:
+          type: integer
+          minimum: 0
+          description: Bytes livres.
+    Vida:
+      type: object
+      description: Sinal de vida. Todos os campos são opcionais.
+      properties:
+        uptime_s:
+          type: [integer, 'null']
+          minimum: 0
+        ram_total:
+          type: [integer, 'null']
+          minimum: 0
+          description: Bytes.
+        ram_livre:
+          type: [integer, 'null']
+          minimum: 0
+          description: Bytes.
+        discos:
+          type: array
+          maxItems: 26
+          items:
+            $ref: '#/components/schemas/Disco'
+        ips:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 45
+        versao:
+          $ref: '#/components/schemas/Versao'
+    Inventario:
+      type: object
+      description: Inventário completo. Todos os campos são opcionais; o que exceder os limites é cortado.
+      properties:
+        versao:
+          $ref: '#/components/schemas/Versao'
+        hostname:
+          type: [string, 'null']
+          maxLength: 63
+        usuario:
+          type: [string, 'null']
+          maxLength: 120
+          description: Só é gravado se `coletar_usuario` estiver ligado.
+        fabricante:
+          type: [string, 'null']
+          maxLength: 80
+        modelo:
+          type: [string, 'null']
+          maxLength: 120
+        serie:
+          type: [string, 'null']
+          maxLength: 60
+        cpu:
+          type: object
+          properties:
+            nome:
+              type: [string, 'null']
+              maxLength: 120
+            nucleos:
+              type: [integer, 'null']
+              minimum: 0
+              maximum: 1024
+            threads:
+              type: [integer, 'null']
+              minimum: 0
+              maximum: 4096
+        ram_bytes:
+          type: [integer, 'null']
+          minimum: 0
+        discos:
+          type: array
+          maxItems: 26
+          items:
+            $ref: '#/components/schemas/Disco'
+        discos_fisicos:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            properties:
+              modelo:
+                type: [string, 'null']
+                maxLength: 80
+              tipo:
+                type: [string, 'null']
+                maxLength: 20
+              tamanho:
+                type: [integer, 'null']
+                minimum: 0
+                description: Bytes.
+              saude:
+                type: [string, 'null']
+                maxLength: 30
+                description: Saúde (SMART). Valores diferentes de Healthy/Saudável/OK abrem alerta.
+              status:
+                type: [string, 'null']
+                maxLength: 40
+        so:
+          type: object
+          properties:
+            nome:
+              type: [string, 'null']
+              maxLength: 120
+            versao:
+              type: [string, 'null']
+              maxLength: 40
+            build:
+              type: [string, 'null']
+              maxLength: 40
+            exibicao:
+              type: [string, 'null']
+              maxLength: 20
+            arquitetura:
+              type: [string, 'null']
+              maxLength: 20
+            instalado_em:
+              type: [string, 'null']
+              format: date-time
+              description: ISO 8601, com ou sem fuso (sem fuso vale UTC).
+        atualizacoes:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            properties:
+              id:
+                type: [string, 'null']
+                maxLength: 20
+              descricao:
+                type: [string, 'null']
+                maxLength: 60
+              instalada_em:
+                type: [string, 'null']
+                format: date-time
+        antivirus:
+          type: object
+          properties:
+            produtos:
+              type: array
+              maxItems: 8
+              items:
+                type: object
+                properties:
+                  nome:
+                    type: [string, 'null']
+                    maxLength: 80
+                  ativo:
+                    type: [boolean, 'null']
+                  atualizado:
+                    type: [boolean, 'null']
+            defender:
+              type: [object, 'null']
+              properties:
+                ativo:
+                  type: [boolean, 'null']
+                tempo_real:
+                  type: [boolean, 'null']
+                definicoes_em:
+                  type: [string, 'null']
+                  format: date-time
+                versao_definicoes:
+                  type: [string, 'null']
+                  maxLength: 40
+        rede:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            properties:
+              nome:
+                type: [string, 'null']
+                maxLength: 80
+              descricao:
+                type: [string, 'null']
+                maxLength: 120
+              mac:
+                type: [string, 'null']
+                maxLength: 20
+              ips:
+                type: array
+                maxItems: 8
+                items:
+                  type: string
+                  maxLength: 45
+              mascaras:
+                type: array
+                maxItems: 8
+                items:
+                  type: string
+                  maxLength: 45
+              gateway:
+                type: array
+                maxItems: 4
+                items:
+                  type: string
+                  maxLength: 45
+              dns:
+                type: array
+                maxItems: 6
+                items:
+                  type: string
+                  maxLength: 45
+              dhcp:
+                type: [boolean, 'null']
+              tipo:
+                type: string
+                enum: [wifi, cabo, outro]
+                description: Qualquer outro valor vira `outro`.
+              velocidade:
+                type: [integer, 'null']
+                minimum: 0
+              ssid:
+                type: [string, 'null']
+                maxLength: 40
+        uptime_s:
+          type: [integer, 'null']
+          minimum: 0
+        impressoras:
+          type: array
+          maxItems: 40
+          items:
+            type: object
+            properties:
+              nome:
+                type: [string, 'null']
+                maxLength: 120
+              driver:
+                type: [string, 'null']
+                maxLength: 120
+              porta:
+                type: [string, 'null']
+                maxLength: 80
+              padrao:
+                type: [boolean, 'null']
+              rede:
+                type: [boolean, 'null']
+              fila:
+                type: [integer, 'null']
+                minimum: 0
+                maximum: 100000
+              status:
+                type: [string, 'null']
+                maxLength: 40
+        software:
+          type: array
+          maxItems: 3000
+          description: Itens sem `nome` são descartados; o servidor ordena por nome.
+          items:
+            type: object
+            properties:
+              nome:
+                type: string
+                maxLength: 150
+              versao:
+                type: [string, 'null']
+                maxLength: 50
+              editor:
+                type: [string, 'null']
+                maxLength: 80
+        eventos:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              log:
+                type: [string, 'null']
+                maxLength: 20
+              fonte:
+                type: [string, 'null']
+                maxLength: 80
+              id:
+                type: [integer, 'null']
+                minimum: 0
+                maximum: 4294967296
+              nivel:
+                type: [string, 'null']
+                maxLength: 12
+              quantidade:
+                type: [integer, 'null']
+                minimum: 0
+                maximum: 1000000
+              ultimo_em:
+                type: [string, 'null']
+                format: date-time
+              mensagem:
+                type: [string, 'null']
+                maxLength: 200
+    Registro:
+      type: object
+      required: [chave_publica, codigo]
+      properties:
+        chave_publica:
+          type: string
+          description: Base64 dos 32 bytes da chave pública Ed25519 do dispositivo. A mesma chave assina o próprio pedido de registro.
+        codigo:
+          type: string
+          description: Código de registro gerado pelo TI (único ou de lote). Maiúsculas, hífens e espaços são ignorados.
+          examples: ['ABCD-EFGH-JKLM']
+        hostname:
+          type: string
+          maxLength: 63
+          description: Nome da máquina (sem informação vira `sem-nome`).
+        versao:
+          $ref: '#/components/schemas/Versao'
+    RegistroResposta:
+      allOf:
+        - type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+              pattern: '^[a-f0-9]{32}$'
+              description: Id do dispositivo, usado em `X-Agente-Id` nos pedidos seguintes.
+        - $ref: '#/components/schemas/RespostaConfig'
+    RespostaConfig:
+      type: object
+      required: [intervalo_vida_s, intervalo_inventario_min, coletar_usuario, atualizacao]
+      properties:
+        intervalo_vida_s:
+          type: integer
+          description: Intervalo entre sinais de vida (hoje fixo em 60).
+        intervalo_inventario_min:
+          type: integer
+          description: Intervalo entre inventários, em minutos (configurado na área do TI).
+        coletar_usuario:
+          type: boolean
+          description: Se o agente deve enviar o usuário logado.
+        atualizacao:
+          description: Preenchido só quando a versão alvo é maior que a do dispositivo; senão nulo.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Atualizacao'
+        acoes:
+          type: object
+          description: |
+            Fase 06. `ligadas` = chave geral (false: o agente recusa qualquer comando); `pendentes` = há ação na fila
+            desta máquina (o agente chama GET /comandos em seguida).
+          properties:
+            ligadas: {type: boolean}
+            pendentes: {type: boolean}
+    Atualizacao:
+      type: object
+      required: [versao, manifesto, assinatura, caminho]
+      properties:
+        versao:
+          $ref: '#/components/schemas/Versao'
+        manifesto:
+          type: object
+          required: [produto, versao, sha256, tamanho]
+          properties:
+            produto:
+              type: string
+            versao:
+              $ref: '#/components/schemas/Versao'
+            sha256:
+              type: string
+              description: SHA-256 do ZIP, em hexadecimal.
+            tamanho:
+              type: integer
+              description: Bytes do ZIP.
+        assinatura:
+          type: string
+          description: Base64 da assinatura Ed25519 de publicação sobre `HELPDESK-PACOTE-1\n` + JSON canônico do manifesto (chaves ordenadas, sem espaços, ASCII).
+        caminho:
+          type: string
+          description: Caminho do download, `/api/agente/v1/atualizacao/{versao}`.

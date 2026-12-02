@@ -1,0 +1,267 @@
+{% extends 'base_ti.html' %}
+{% from '_macros.html' import kpi, eq_icone, selo, etiqueta, acoes_status with context %}
+{% block titulo %}{{ eq.codigo }} · {{ eq.nome }}{% endblock %}
+{% block conteudo %}
+{% set inv = inventario_ficha(eq) %}
+<a class="voltar" href="{{ url_for('ti.equipamentos') }}"><i class="bi bi-arrow-left"></i> Equipamentos</a>
+
+{% if novo %}
+<div class="alert alert-success d-flex flex-wrap align-items-center gap-2">
+  <i class="bi bi-check-circle"></i>
+  <span class="flex-grow-1"><b>{{ eq.codigo }} cadastrado.</b> Imprima a etiqueta, cole no equipamento e teste lendo o QR com o celular.</span>
+  <a class="btn btn-sm btn-outline-success" href="{{ url_for('ti.equipamento_novo', tipo=eq.tipo) }}"><i class="bi bi-plus-lg"></i> Cadastrar outro</a>
+  <a class="btn btn-sm btn-success" href="{{ url_for('ti.etiquetas', c=eq.codigo) }}" target="_blank" rel="noopener"><i class="bi bi-printer"></i> Imprimir etiqueta</a>
+</div>
+{% endif %}
+
+<div class="cab">
+  <div class="cab-eq">
+    {{ eq_icone(eq.tipo, grande=True) }}
+    <div>
+      <p class="sobre font-monospace mb-0">{{ eq.codigo }} · {{ tipo_info(eq.tipo).rotulo }}{% if not eq.ativo %} · <span class="selo st-neutro">desativado</span>{% endif %}</p>
+      <h1 class="h3 mb-1">{{ eq.nome }}</h1>
+      <p class="text-body-secondary mb-0">{{ [eq.setor, eq.local]|select|join(' · ') }}{% if eq.responsavel %} · responsável: {{ eq.responsavel }}{% endif %}</p>
+    </div>
+  </div>
+  <div class="cab-acoes">
+    <a class="btn btn-outline-secondary" href="{{ url_for('ti.equipamento_editar', codigo=eq.codigo) }}"><i class="bi bi-pencil"></i> Editar</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('publico.etiqueta', codigo=eq.codigo) }}" target="_blank" rel="noopener"><i class="bi bi-phone"></i> Página da etiqueta</a>
+    <a class="btn btn-primary" href="{{ url_for('ti.etiquetas', c=eq.codigo) }}" target="_blank" rel="noopener"><i class="bi bi-printer"></i> Imprimir etiqueta</a>
+  </div>
+</div>
+
+<div class="kpis">
+  {{ kpi('Chamados em 6 meses', recentes|length, (hist|length ~ ' no histórico todo') if hist|length != recentes|length else ('nenhum ainda' if not hist else 'desde o cadastro'), icone='chat-left-text') }}
+  {% if abertos|length == 1 %}
+  {{ kpi('Em aberto', '#' ~ abertos[0].id, (abertos[0].problema or 'chamado') ~ ' · ' ~ (1 + abertos[0].mais_um|length)|pessoas, 'kpi-alerta', 'exclamation-circle') }}
+  {% elif abertos %}
+  {{ kpi('Em aberto', abertos|length ~ ' chamados', abertos|map(attribute='problema')|select|join(' · '), 'kpi-alerta', 'exclamation-circle') }}
+  {% else %}
+  {{ kpi('Em aberto', 'Nenhum', 'funcionando normalmente', 'kpi-ok', 'check-circle') }}
+  {% endif %}
+  {{ kpi('Tempo parado (6 meses)', horas_6m|duracao, ('da abertura à conclusão de cada chamado' ~ (' · ' ~ sem_data ~ ' sem data de conclusão' if sem_data else '')), icone='clock-history') }}
+  {% if not eq.garantia %}
+  {{ kpi('Garantia', 'Sem data', 'preencha em Editar', icone='shield') }}
+  {% elif garantia_vencida(eq.garantia) %}
+  {{ kpi('Garantia', 'Vencida', 'desde ' ~ (eq.garantia|dia), 'kpi-alerta', 'shield-exclamation') }}
+  {% else %}
+  {{ kpi('Garantia', 'Em dia', 'até ' ~ (eq.garantia|dia), 'kpi-ok', 'shield-check') }}
+  {% endif %}
+</div>
+
+{% if abertos %}
+<section class="card shadow-sm mb-3 borda-alerta">
+  <div class="card-body">
+    <h2 class="h6 fw-bold mb-3"><i class="bi bi-exclamation-circle text-warning-emphasis"></i> Chamado{{ 's' if abertos|length > 1 }} em aberto</h2>
+    {% for c in abertos %}
+    <div class="aberto-item">
+      <div class="flex-grow-1">
+        <div class="d-flex flex-wrap align-items-center gap-2"><b>#{{ c.id }} · {{ c.problema or 'Chamado' }}</b>{{ selo(c.status) }}{% if c.mais_um %}<span class="mais-um">+{{ c.mais_um|length }}</span>{% endif %}<span class="text-body-secondary small">aberto {{ c.data_hora|quando }} por {{ c.nome }}</span></div>
+        <p class="mb-0 small text-body-secondary">{{ c.descricao }}</p>
+        {% if c.mais_um %}<p class="mb-0 small"><i class="bi bi-people"></i> Também afetados: {{ c.mais_um|map(attribute='nome')|join(', ') }}</p>{% endif %}
+      </div>
+      {{ acoes_status(c, request.path) }}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if pode('agente.ver') %}{% set m = maquina_do(eq) %}{% if m %}{% include '_maquina.html' %}{% endif %}{% endif %}
+
+<div class="grade-ficha">
+  <section class="card shadow-sm">
+    <div class="card-body">
+      <h2 class="h6 fw-bold mb-3">Dados do equipamento</h2>
+      <dl class="dados">
+        <div><dt>Modelo</dt><dd>{{ eq.modelo or '—' }}</dd></div>
+        <div><dt>Nº de série</dt><dd class="font-monospace">{{ eq.serie or '—' }}</dd></div>
+        <div><dt>IP</dt><dd class="font-monospace">{{ eq.ip or '—' }}</dd></div>
+        <div><dt>{{ 'Toner / suprimento' if eq.tipo == 'impressora' else 'Suprimento' }}</dt><dd>{{ eq.suprimento or '—' }}</dd></div>
+        <div><dt>Garantia até</dt><dd>{{ eq.garantia|dia or '—' }}</dd></div>
+        <div><dt>Responsável</dt><dd>{{ eq.responsavel or '—' }}</dd></div>
+        <div><dt>Cadastrado em</dt><dd>{{ eq.criado_em|data_hora }}</dd></div>
+        <div><dt>Pessoas que deram +1</dt><dd>{{ mais_um }}</dd></div>
+        <div><dt>Patrimônio</dt><dd class="font-monospace">{{ eq.patrimonio or '—' }}</dd></div>
+        <div><dt>Fornecedor</dt><dd>{{ eq.fornecedor or '—' }}</dd></div>
+        <div><dt>Nota fiscal</dt><dd>{{ eq.nota_fiscal or '—' }}</dd></div>
+        <div><dt>Custo</dt><dd>{{ reais(eq.custo_centavos) or '—' }}</dd></div>
+        <div><dt>Comprado em</dt><dd>{{ eq.data_compra|dia or '—' }}</dd></div>
+        <div><dt>Vida útil</dt><dd>{% if eq.vida_util_meses %}{{ eq.vida_util_meses }} meses{% if inv.fim_vida %} · <span class="{{ 'text-danger-emphasis fw-semibold' if inv.fim_vida_passou }}">{{ 'acabou em' if inv.fim_vida_passou else 'até' }} {{ inv.fim_vida.strftime('%d/%m/%Y') }}</span>{% endif %}{% else %}—{% endif %}</dd></div>
+        {% if eq.observacao %}<div class="dados-largo"><dt>Observação</dt><dd class="pre">{{ eq.observacao }}</dd></div>{% endif %}
+      </dl>
+      <hr>
+      <form method="post" action="{{ url_for('ti.equipamento_ativo', codigo=eq.codigo) }}" class="d-flex flex-wrap align-items-center gap-2"
+            data-confirmar="{{ 'Reativar ' ~ eq.codigo ~ '? A etiqueta volta a abrir chamados.' if not eq.ativo else 'Desativar ' ~ eq.codigo ~ '? A etiqueta deixa de abrir chamados; o histórico continua guardado e dá para reativar depois.' }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        {% if eq.ativo %}
+        <input type="hidden" name="ativo" value="0">
+        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-archive"></i> Desativar equipamento</button>
+        <span class="small text-body-secondary">Use quando sair de uso. Nada é apagado.</span>
+        {% else %}
+        <input type="hidden" name="ativo" value="1">
+        <button class="btn btn-sm btn-outline-success"><i class="bi bi-arrow-counterclockwise"></i> Reativar equipamento</button>
+        {% endif %}
+      </form>
+    </div>
+  </section>
+  <section class="card shadow-sm etq-cartao">
+    <div class="card-body">
+      <h2 class="h6 fw-bold mb-3">Etiqueta</h2>
+      {{ etiqueta(eq) }}
+      <p class="small text-body-secondary mt-3 mb-2">Link gravado no QR e na tag NFC:<br><code class="user-select-all">{{ url_etiqueta(eq.codigo) }}</code></p>
+      <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-sm btn-primary" href="{{ url_for('ti.etiquetas', c=eq.codigo) }}" target="_blank" rel="noopener"><i class="bi bi-printer"></i> Grande</a>
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('ti.etiquetas', c=eq.codigo, tamanho='p') }}" target="_blank" rel="noopener"><i class="bi bi-printer"></i> Pequena</a>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-copiar="{{ url_etiqueta(eq.codigo) }}"><i class="bi bi-clipboard"></i> Copiar link</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="grade-inv">
+  <section class="card shadow-sm" id="preventiva">
+    <div class="card-body">
+      <h2 class="h6 fw-bold mb-3"><i class="bi bi-calendar-check"></i> Manutenção preventiva</h2>
+      {% for p in inv.planos %}
+      <div class="inv-item">
+        <div class="flex-grow-1 inv-min">
+          <b>{{ p.descricao }}</b>
+          <span class="selo {{ {'em_dia': 'st-concluido', 'vence': 'st-alerta', 'vencida': 'st-erro'}[p.situacao] }}">{% if p.situacao == 'vencida' %}atrasada {{ -p.dias }} dia{{ 's' if -p.dias != 1 }}{% elif p.situacao == 'vence' %}{{ 'vence hoje' if p.dias == 0 else 'vence em ' ~ p.dias ~ ' dia' ~ ('s' if p.dias != 1 else '') }}{% else %}em dia{% endif %}</span>
+          <div class="small text-body-secondary">a cada {{ p.intervalo_dias }} dias · última: {{ p.ultima_em|dia or 'nunca registrada' }} · próxima: {{ p.proxima.strftime('%d/%m/%Y') }}</div>
+        </div>
+        {% if pode('manutencao.registrar') %}
+        <div class="d-flex gap-1 flex-wrap align-items-start">
+          <details class="acao-pop">
+            <summary class="btn btn-sm btn-success"><i class="bi bi-check2"></i> Registrar feita</summary>
+            <form method="post" action="{{ url_for('ti.manutencao_feita', plano_id=p.id) }}" class="acao-pop-corpo inv-pop">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <label class="form-label small fw-semibold mb-1" for="nota-{{ p.id }}">Observação <span class="fw-normal text-body-secondary">(opcional)</span></label>
+              <input class="form-control form-control-sm" id="nota-{{ p.id }}" name="nota" maxlength="500" placeholder="Ex.: trocado o rolo de tração">
+              <button class="btn btn-sm btn-success w-100 mt-2">Feita hoje</button>
+            </form>
+          </details>
+          <form method="post" action="{{ url_for('ti.manutencao_desativar', plano_id=p.id) }}" data-confirmar="Desligar o lembrete de “{{ p.descricao }}”? O histórico continua na ficha.">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-outline-secondary border-0" aria-label="Desligar lembrete de {{ p.descricao }}" title="Desligar lembrete"><i class="bi bi-bell-slash"></i></button>
+          </form>
+        </div>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="small text-body-secondary">Nenhuma manutenção programada. Ex.: limpeza da impressora a cada 90 dias — o TI recebe o lembrete uma semana antes.</p>
+      {% endfor %}
+      {% if inv.registros %}
+      <details class="mt-2"><summary class="small">Últimas manutenções feitas ({{ inv.registros|length }})</summary>
+        <ul class="small list-unstyled mt-2 mb-0">{% for r in inv.registros %}<li><b>{{ r.feita_em|dia }}</b> · {{ r.descricao }}{% if r.por %} · {{ r.por }}{% endif %}{% if r.nota %} — {{ r.nota }}{% endif %}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+      {% if pode('manutencao.registrar') %}
+      <details class="mt-3"><summary class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Programar manutenção</summary>
+        <form method="post" action="{{ url_for('ti.manutencao_criar', codigo=eq.codigo) }}" class="row g-2 mt-1">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <div class="col-12"><label class="form-label small fw-semibold mb-1" for="pl-desc">O que fazer</label><input id="pl-desc" class="form-control form-control-sm" name="descricao" maxlength="120" required placeholder="Ex.: Limpeza interna e do rolo"></div>
+          <div class="col-6"><label class="form-label small fw-semibold mb-1" for="pl-int">A cada (dias)</label><input id="pl-int" class="form-control form-control-sm" name="intervalo_dias" type="number" min="1" max="3650" value="90" required></div>
+          <div class="col-6"><label class="form-label small fw-semibold mb-1" for="pl-ult">Última vez</label><input id="pl-ult" class="form-control form-control-sm" name="ultima_em" type="date"></div>
+          <div class="col-12"><button class="btn btn-sm btn-primary">Programar</button></div>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card shadow-sm" id="anexos">
+    <div class="card-body">
+      <h2 class="h6 fw-bold mb-3"><i class="bi bi-paperclip"></i> Nota fiscal e anexos</h2>
+      {% for a in inv.anexos %}
+      <div class="inv-item">
+        <a class="flex-grow-1 inv-min text-break" href="{{ url_for('ti.equipamento_anexo', codigo=eq.codigo, anexo_eq_id=a.id) }}"{% if a.tipo == 'imagem' %} target="_blank" rel="noopener"{% endif %}><i class="bi bi-{{ 'file-earmark-pdf' if a.tipo == 'pdf' else 'image' }}"></i> {{ a.nome_original or a.arquivo }}</a>
+        <span class="small text-body-secondary text-nowrap">{{ a.tamanho|tamanho }} · {{ a.criado_em|dia }}</span>
+        {% if pode('equipamento.editar') %}
+        <form method="post" action="{{ url_for('ti.equipamento_anexo_excluir', codigo=eq.codigo, anexo_eq_id=a.id) }}" data-confirmar="Remover “{{ a.nome_original or a.arquivo }}” da ficha?">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-outline-danger border-0" aria-label="Remover {{ a.nome_original or a.arquivo }}"><i class="bi bi-trash"></i></button>
+        </form>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="small text-body-secondary">Guarde aqui o PDF da nota fiscal, o termo de garantia ou fotos da plaqueta.</p>
+      {% endfor %}
+      {% if pode('equipamento.editar') %}
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('ti.equipamento_anexar', codigo=eq.codigo) }}" class="d-flex flex-wrap gap-2 mt-2">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input class="form-control form-control-sm inv-arquivo" type="file" name="arquivos[]" accept="application/pdf,image/*" multiple required aria-label="Arquivos (PDF ou imagem)">
+        <button class="btn btn-sm btn-outline-primary"><i class="bi bi-upload"></i> Anexar</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card shadow-sm" id="movimentacao">
+    <div class="card-body">
+      <h2 class="h6 fw-bold mb-3"><i class="bi bi-arrow-left-right"></i> Movimentação</h2>
+      {% for m in inv.movimentos %}
+      <div class="small mb-2"><b>{{ NOMES_CAMPO_MOV[m.campo] }}:</b> {{ m.de or '(vazio)' }} <i class="bi bi-arrow-right" aria-label="para"></i> {{ m.para or '(vazio)' }}<div class="text-body-secondary">{{ m.quando|data_hora }}{% if m.por %} · {{ m.por }}{% endif %}</div></div>
+      {% else %}
+      <p class="small text-body-secondary mb-0">Quando o setor, o responsável ou o local mudarem (em Editar ou pela importação), a mudança fica registrada aqui.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if eq.tipo == 'impressora' or inv.consumo %}
+  <section class="card shadow-sm" id="suprimentos">
+    <div class="card-body">
+      <h2 class="h6 fw-bold mb-3"><i class="bi bi-droplet-half"></i> Suprimentos (12 meses)</h2>
+      {% for c in inv.consumo %}
+      <div class="small mb-1"><b>{{ c.total }} {{ c.unidade }}</b> de {{ c.sup_nome }} <span class="text-body-secondary">· última troca {{ c.ultima|dia }}</span></div>
+      {% else %}
+      <p class="small text-body-secondary">Nenhuma troca registrada. Ao trocar o toner, registre aqui: o estoque baixa e o consumo desta impressora fica medido.</p>
+      {% endfor %}
+      {% if pode('suprimento.gerenciar') and inv.suprimentos %}
+      <form method="post" action="{{ url_for('ti.equipamento_troca_suprimento', codigo=eq.codigo) }}" class="d-flex flex-wrap gap-2 mt-2">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <select class="form-select form-select-sm inv-sup" name="suprimento" aria-label="Suprimento usado" required>
+          {% for s in inv.suprimentos %}<option value="{{ s.id }}">{{ s.nome }} ({{ s.estoque }} {{ s.unidade }})</option>{% endfor %}
+        </select>
+        <input class="form-control form-control-sm inv-qtd" type="number" name="quantidade" min="1" max="100" value="1" aria-label="Quantidade">
+        <button class="btn btn-sm btn-outline-primary"><i class="bi bi-box-arrow-right"></i> Registrar troca</button>
+      </form>
+      {% elif pode('suprimento.ver') %}
+      <a class="small" href="{{ url_for('ti.suprimentos') }}">Cadastrar suprimentos <i class="bi bi-arrow-right"></i></a>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+
+<section class="card shadow-sm">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <h2 class="h6 fw-bold mb-0">Histórico de chamados</h2>
+      {% if hist %}<a class="small" href="{{ url_for('ti.chamados', equip=eq.codigo) }}">Ver na lista de chamados <i class="bi bi-arrow-right"></i></a>{% endif %}
+    </div>
+    <ol class="linha-tempo">
+      {% for c in hist %}
+      {% set h = horas_parado(c) %}
+      <li class="lt-item {{ 'lt-aberto' if c.status in ABERTOS }}">
+        <div class="lt-topo">
+          <a class="font-monospace fw-bold text-decoration-none" href="{{ url_for('ti.chamados', id=c.id) }}">#{{ c.id }}</a>
+          <b>{{ c.problema or 'Chamado' }}</b>
+          {{ selo(c.status) }}
+          {% if c.mais_um %}<span class="mais-um" title="{{ c.mais_um|map(attribute='nome')|join(', ') }}">+{{ c.mais_um|length }}</span>{% endif %}
+          <span class="text-body-secondary lt-data">{{ c.data_hora|quando }}</span>
+        </div>
+        <p class="text-body-secondary mb-0">{{ c.nome }}: “{{ c.descricao }}”</p>
+        {% if c.solucao or c.status == 'Concluído' %}
+        <p class="lt-sol mb-0"><i class="bi {{ 'bi-check-circle' if c.status == 'Concluído' else 'bi-wrench-adjustable' }}"></i><span>{{ c.solucao or 'Concluído (sem anotação)' }}{% if c.status == 'Concluído' and h is not none %} <span class="text-body-secondary">· resolvido em {{ h|duracao }}{% if c.atendido_por %} por {{ c.atendido_por }}{% endif %}</span>{% endif %}</span></p>
+        {% elif c.status in ABERTOS and h is not none %}
+        <p class="lt-sol mb-0"><i class="bi bi-hourglass-split"></i><span class="text-body-secondary">aberto há {{ h|duracao }}</span></p>
+        {% endif %}
+      </li>
+      {% else %}
+      <li class="vazio text-body-secondary">Nenhum chamado ainda. Quando alguém ler o QR deste equipamento e abrir um chamado, ele aparece aqui.</li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+{% endblock %}

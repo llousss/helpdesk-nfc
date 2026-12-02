@@ -1,0 +1,213 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Configurações{% endblock %}
+{% macro historico(secao) %}<a class="small text-decoration-none ms-auto" href="{{ url_for('admin.config_historico', secao=secao) }}" aria-label="Histórico de versões: {{ SECOES[secao] }}"><i class="bi bi-clock-history" aria-hidden="true"></i> Histórico</a>{% endmacro %}
+{% macro titulo(icone, texto, secao) %}<div class="d-flex align-items-center gap-2 mb-2"><h2 class="h6 fw-bold m-0"><i class="bi bi-{{ icone }}" aria-hidden="true"></i> {{ texto }}</h2>{{ historico(secao) }}</div>{% endmacro %}
+{% block conteudo %}
+{% set ex = d.expediente %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Configurações do TI</h1>
+    <p class="text-body-secondary small mb-0">Toda mudança fica na auditoria e no histórico de cada seção, de onde dá para voltar a uma versão anterior.</p>
+  </div>
+  <nav class="d-flex flex-wrap gap-2" aria-label="Outras telas"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.regras') }}"><i class="bi bi-robot"></i> Regras de automação</a><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('ti.respostas') }}"><i class="bi bi-lightning-charge"></i> Respostas prontas</a></nav>
+</div>
+<nav class="config-abas mb-3" aria-label="Seções das configurações">
+  <a href="#politica">Prazos (SLA)</a><a href="#expediente">Horário</a><a href="#feriado">Feriados</a><a href="#conclusao">Ao concluir</a><a href="#categorias">Categorias</a><a href="#textos_email">Textos dos e-mails</a><a href="#dominios">Domínios</a><a href="#etiquetas">Etiquetas</a><a href="#seguranca">Segurança</a><a href="#custos">Custos e troca</a><a href="{{ url_for('admin.privacidade') }}#retencao">Retenção (LGPD)</a>
+</nav>
+
+<h2 class="config-grupo">Atendimento</h2>
+<div class="config-grade">
+<section class="card shadow-sm" id="politica"><div class="card-body">
+  {{ titulo('stopwatch', 'Prazos (SLA) em horas úteis', 'sla') }}
+  <p class="small text-body-secondary">Contam só dentro do horário comercial e param enquanto o chamado aguarda o colaborador. Uma linha por categoria substitui o padrão da prioridade.</p>
+  <div class="table-responsive"><table class="table table-sm align-middle small mb-2">
+    <thead><tr><th>Prioridade</th><th>Categoria</th><th>1ª resposta</th><th>Resolução</th><th></th></tr></thead>
+    <tbody>
+    {% for p in d.politicas %}
+      <tr><td>{{ NOMES_PRIORIDADE[p.prioridade] }}</td><td>{{ (CATEGORIAS_TODAS|selectattr('chave', 'equalto', p.categoria)|map(attribute='rotulo')|first) or 'todas (padrão)' }}</td>
+        <td>{{ em_texto(p.resposta_min) }}</td><td>{{ em_texto(p.resolucao_min) }}</td>
+        <td class="text-end">{% if p.categoria %}<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="politica_remover"><input type="hidden" name="politica_id" value="{{ p.id }}"><button class="btn btn-sm btn-link text-danger p-0" aria-label="Remover prazo específico">remover</button></form>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" class="row g-2 align-items-end">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="politica">
+    <div class="col-6 col-md-3"><label class="form-label small" for="p-pri">Prioridade</label><select class="form-select form-select-sm" id="p-pri" name="prioridade">{% for k, r in NOMES_PRIORIDADE.items() %}<option value="{{ k }}">{{ r }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-3"><label class="form-label small" for="p-cat">Categoria</label><select class="form-select form-select-sm" id="p-cat" name="categoria"><option value="">Todas (padrão)</option>{% for c in CATEGORIAS %}<option value="{{ c.chave }}">{{ c.rotulo }}</option>{% endfor %}</select></div>
+    <div class="col-4 col-md-2"><label class="form-label small" for="p-resp">1ª resposta</label><input class="form-control form-control-sm" id="p-resp" name="resposta" placeholder="1h" required></div>
+    <div class="col-4 col-md-2"><label class="form-label small" for="p-resol">Resolução</label><input class="form-control form-control-sm" id="p-resol" name="resolucao" placeholder="8h" required></div>
+    <div class="col-4 col-md-2 d-grid"><button class="btn btn-sm btn-primary">Salvar</button></div>
+    <div class="col-12 form-text mt-0">Formato: 30min, 4h ou 1h30. Salvar a mesma prioridade + categoria substitui o prazo.</div>
+  </form>
+</div></section>
+
+<section class="card shadow-sm" id="expediente"><div class="card-body">
+  {{ titulo('clock', 'Horário comercial', 'expediente') }}
+  <form method="post" class="row g-2">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="expediente">
+    <fieldset class="col-12"><legend class="form-label small">Dias</legend>
+      <div class="d-flex flex-wrap gap-2">{% for nome in DIAS %}<input type="checkbox" class="btn-check" id="dia-{{ loop.index0 }}" name="dias" value="{{ loop.index0 }}" {{ 'checked' if loop.index0 in ex.dias }}><label class="btn btn-sm btn-outline-primary" for="dia-{{ loop.index0 }}">{{ nome }}</label>{% endfor %}</div>
+    </fieldset>
+    <div class="col-6 col-md-3"><label class="form-label small" for="e-ini">Início</label><input class="form-control form-control-sm" type="time" id="e-ini" name="inicio" value="{{ ex.inicio }}" required></div>
+    <div class="col-6 col-md-3"><label class="form-label small" for="e-fim">Fim</label><input class="form-control form-control-sm" type="time" id="e-fim" name="fim" value="{{ ex.fim }}" required></div>
+    <div class="col-6 col-md-3"><label class="form-label small" for="e-ai">Almoço de</label><input class="form-control form-control-sm" type="time" id="e-ai" name="almoco_inicio" value="{{ ex.almoco_inicio or '' }}"></div>
+    <div class="col-6 col-md-3"><label class="form-label small" for="e-af">até</label><input class="form-control form-control-sm" type="time" id="e-af" name="almoco_fim" value="{{ ex.almoco_fim or '' }}"></div>
+    <div class="col-12 d-flex align-items-center gap-2"><span class="form-text m-0">Horário de Brasília. Sem almoço: deixe os dois vazios.</span><button class="btn btn-sm btn-primary ms-auto">Salvar horário</button></div>
+  </form>
+</div></section>
+
+<section class="card shadow-sm" id="feriado"><div class="card-body">
+  {{ titulo('calendar-x', 'Feriados', 'feriados') }}
+  <form method="post" class="d-flex flex-wrap gap-2 mb-2">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="feriado">
+    <input class="form-control form-control-sm campo-data" type="date" name="data" required aria-label="Data">
+    <input class="form-control form-control-sm campo-medio" name="nome" maxlength="60" required placeholder="Ex.: Natal" aria-label="Nome">
+    <button class="btn btn-sm btn-primary">Incluir</button>
+  </form>
+  <ul class="mini-lista">
+    {% for fe in d.feriados %}<li class="d-flex align-items-center gap-2">{{ fe.data|dia }} · {{ fe.nome }}
+      <form method="post" class="ms-auto"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="feriado_remover"><input type="hidden" name="data" value="{{ fe.data }}"><button class="btn btn-sm btn-link text-danger p-0">remover</button></form></li>
+    {% else %}<li class="text-body-secondary">Nenhum feriado cadastrado: cadastre os nacionais e os da cidade do ano.</li>{% endfor %}
+  </ul>
+</div></section>
+
+<section class="card shadow-sm" id="conclusao"><div class="card-body">
+  {{ titulo('check2-circle', 'Ao concluir um chamado', 'conclusao') }}
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="conclusao">
+    <label class="form-check"><input class="form-check-input" type="checkbox" name="solucao_obrigatoria" value="1" {{ 'checked' if d.conclusao.solucao_obrigatoria }}> Exigir a solução (o que foi feito)</label>
+    <label class="form-check"><input class="form-check-input" type="checkbox" name="causa_obrigatoria" value="1" {{ 'checked' if d.conclusao.causa_obrigatoria }}> Exigir a causa</label>
+    <button class="btn btn-sm btn-primary mt-2">Salvar</button>
+  </form>
+  <hr>
+  <form method="post" id="causas">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="causas">
+    <div class="d-flex align-items-center"><label class="form-label small fw-semibold m-0" for="lista-causas">Causas (uma por linha)</label>{{ historico('causas') }}</div>
+    <textarea class="form-control form-control-sm mt-1" id="lista-causas" name="causas" rows="7">{{ d.causas|join('\n') }}</textarea>
+    <button class="btn btn-sm btn-primary mt-2">Salvar causas</button>
+  </form>
+</div></section>
+</div>
+
+<h2 class="config-grupo">Abrir chamado e e-mails</h2>
+<section class="card shadow-sm mb-3" id="categorias"><div class="card-body">
+  {{ titulo('grid', 'Categorias do “Abrir chamado”', 'categorias') }}
+  <p class="small text-body-secondary">Nome, ícone e dica que o colaborador vê no passo 1. Desativar tira a categoria da tela, mas os chamados antigos continuam com ela. As de fábrica não podem ser apagadas; “Outro” fica sempre ativa.</p>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="categorias">
+    <div class="table-responsive"><table class="table table-sm align-middle small mb-2 tabela-categorias">
+      <thead><tr><th scope="col">Ativa</th><th scope="col">Nome</th><th scope="col">Ícone</th><th scope="col">Dica (exemplos)</th></tr></thead>
+      <tbody>
+      {% for c in CATEGORIAS_TODAS %}
+        <tr>
+          <td><input type="hidden" name="chave" value="{{ c.chave }}"><input class="form-check-input" type="checkbox" name="ativa" value="{{ c.chave }}" {{ 'checked' if c.ativa }} {{ 'disabled' if c.chave == 'outro' }} aria-label="{{ c.rotulo }} ativa"></td>
+          <td><div class="d-flex align-items-center gap-2"><i class="bi bi-{{ c.icone }} fs-5" aria-hidden="true"></i><input class="form-control form-control-sm" name="rotulo" value="{{ c.rotulo }}" maxlength="40" required aria-label="Nome da categoria"></div>{% if c.chave not in FABRICA %}<span class="text-body-secondary">criada aqui</span>{% endif %}</td>
+          <td><select class="form-select form-select-sm" name="icone" aria-label="Ícone de {{ c.rotulo }}">{% for i in ICONES %}<option value="{{ i }}" {{ 'selected' if i == c.icone }}>{{ i }}</option>{% endfor %}</select></td>
+          <td><input class="form-control form-control-sm" name="dica" value="{{ c.dica }}" maxlength="120" aria-label="Dica de {{ c.rotulo }}"></td>
+        </tr>
+      {% endfor %}
+        <tr class="table-light-subtle">
+          <td><input type="hidden" name="chave" value=""><span class="badge text-bg-primary">nova</span></td>
+          <td><input class="form-control form-control-sm" name="rotulo" maxlength="40" placeholder="Nova categoria (opcional)" aria-label="Nome da nova categoria"></td>
+          <td><select class="form-select form-select-sm" name="icone" aria-label="Ícone da nova categoria">{% for i in ICONES %}<option value="{{ i }}" {{ 'selected' if i == 'three-dots' }}>{{ i }}</option>{% endfor %}</select></td>
+          <td><input class="form-control form-control-sm" name="dica" maxlength="120" placeholder="Ex.: o que costuma acontecer" aria-label="Dica da nova categoria"></td>
+        </tr>
+      </tbody>
+    </table></div>
+    <div class="d-flex align-items-center gap-2"><span class="form-text m-0">Ícones: nomes do Bootstrap Icons (a prévia aparece depois de salvar).</span><button class="btn btn-sm btn-primary ms-auto">Salvar categorias</button></div>
+  </form>
+</div></section>
+
+<div class="config-grade">
+<section class="card shadow-sm" id="textos_email"><div class="card-body">
+  {{ titulo('envelope-paper', 'Textos dos e-mails ao colaborador', 'textos_email') }}
+  <p class="small text-body-secondary mb-2">Assunto e primeiro parágrafo. O resto (equipamento, descrição, link para acompanhar) é automático. Marcadores: {% for m, desc in MARCADORES.items() %}<code>{{ '{' ~ m ~ '}' }}</code> {{ desc }}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="textos_email">
+    {% for tipo, t in TEXTOS.items() %}
+    <fieldset class="mb-3">
+      <legend class="small fw-semibold mb-1">{{ t.rotulo }}</legend>
+      <label class="visually-hidden" for="t-{{ tipo }}-a">Assunto: {{ t.rotulo }}</label>
+      <input class="form-control form-control-sm mb-1" id="t-{{ tipo }}-a" name="{{ tipo }}__assunto" value="{{ t.assunto }}" maxlength="150" required placeholder="Assunto">
+      <label class="visually-hidden" for="t-{{ tipo }}-b">Abertura: {{ t.rotulo }}</label>
+      <textarea class="form-control form-control-sm" id="t-{{ tipo }}-b" name="{{ tipo }}__abertura" rows="3" maxlength="1000" placeholder="Abertura (opcional)">{{ t.abertura }}</textarea>
+    </fieldset>
+    {% endfor %}
+    <button class="btn btn-sm btn-primary">Salvar textos</button>
+  </form>
+</div></section>
+
+<section class="card shadow-sm" id="dominios"><div class="card-body">
+  {{ titulo('at', 'Domínios de e-mail aceitos', 'dominios') }}
+  <p class="small text-body-secondary">O HelpDesk só manda e-mail para estes domínios (e para o TI), para não virar um disparador para qualquer endereço. O primeiro completa quem digita só <i>nome.sobrenome</i> no portal.</p>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="dominios">
+    <label class="form-label small" for="dom">Domínios (um por linha)</label>
+    <textarea class="form-control form-control-sm font-monospace" id="dom" name="dominios" rows="3">{{ (d.dominios or env_dominios)|join('\n') }}</textarea>
+    <div class="form-text">{% if d.dominios %}Definido nesta tela.{% else %}Vindo do .env (EMAIL_DOMINIOS).{% endif %} No .env: {{ env_dominios|join(', ') or 'nenhum' }}.</div>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+      <button class="btn btn-sm btn-primary">Salvar domínios</button>
+      {% if d.dominios %}<button class="btn btn-sm btn-outline-secondary" name="usar_env" value="1">Voltar ao do .env</button>{% endif %}
+    </div>
+  </form>
+</div></section>
+</div>
+
+<h2 class="config-grupo">Etiquetas e segurança</h2>
+<div class="config-grade">
+<section class="card shadow-sm border-danger-subtle" id="etiquetas"><div class="card-body">
+  {{ titulo('qr-code', 'Endereço das etiquetas (QR Code e NFC)', 'etiquetas') }}
+  <div class="alert alert-danger small py-2"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i> <b>Mudar este endereço quebra todas as etiquetas e tags NFC já impressas/gravadas</b>: elas continuam apontando para o endereço antigo. Só mude junto com a reimpressão (ou com um redirecionamento do endereço antigo).</div>
+  <p class="small mb-2">Em uso agora: <span class="font-monospace">{{ url_atual }}</span>/e/… {% if not d.etiquetas %}(do .env){% endif %}</p>
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="etiquetas">
+    <label class="form-label small" for="url-et">Novo endereço</label>
+    <input class="form-control form-control-sm font-monospace" id="url-et" name="url" value="{{ d.etiquetas or '' }}" placeholder="{{ env_url }}" inputmode="url">
+    <label class="form-label small mt-2" for="conf-et">Para confirmar, digite <b>{{ CONFIRMACAO }}</b></label>
+    <input class="form-control form-control-sm" id="conf-et" name="confirmacao" required autocomplete="off">
+    <div class="d-flex flex-wrap gap-2 mt-2">
+      <button class="btn btn-sm btn-danger">Salvar endereço</button>
+      {% if d.etiquetas %}<button class="btn btn-sm btn-outline-secondary" name="usar_env" value="1">Voltar ao do .env ({{ env_url }})</button>{% endif %}
+    </div>
+    <div class="form-text">Pede a confirmação de identidade (senha + código).</div>
+  </form>
+</div></section>
+
+<section class="card shadow-sm" id="seguranca"><div class="card-body">
+  {{ titulo('shield-lock', 'Segurança da área do TI', 'seguranca') }}
+  <p class="small text-body-secondary">Administrador: app autenticador sempre obrigatório. Para técnicos, escolha aqui. Ao ligar, cada técnico sem o app cadastra no próximo acesso.</p>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="seguranca">
+    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="totp_tecnico_obrigatorio" value="1" {{ 'checked' if d.seguranca.totp_tecnico_obrigatorio }}> App autenticador obrigatório para técnicos</label>
+    <button class="btn btn-sm btn-primary mt-2">Salvar</button>
+    <div class="form-text">Pede a confirmação de identidade (senha + código).</div>
+  </form>
+  <hr>
+  <p class="small mb-0"><i class="bi bi-incognito" aria-hidden="true"></i> Retenção de dados pessoais: {{ 'anonimizar chamados encerrados há mais de %d meses'|format(d.retencao) if d.retencao else 'desligada' }}. <a href="{{ url_for('admin.privacidade') }}#retencao">Mudar em Privacidade</a>.</p>
+</div></section>
+</div>
+
+<h2 class="config-grupo">Relatórios</h2>
+<div class="config-grade">
+<section class="card shadow-sm" id="custos"><div class="card-body">
+  {{ titulo('cash-coin', 'Custos e troca de equipamento', 'custos') }}
+  <p class="small text-body-secondary">Quanto custa para a empresa <b>uma hora útil</b> de equipamento parado, por tipo (pessoa sem trabalhar, operação atrasada). Usado no relatório Inventário e custo. Deixe 0 para “não informado”: o relatório mostra “—”.</p>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="secao" value="custos">
+    <div class="row g-2">
+      {% for tipo, info in TIPOS.items() %}
+      <div class="col-6 col-md-3"><label class="form-label small" for="custo-{{ tipo }}">{{ info.rotulo }} (R$/h)</label>
+        <input class="form-control form-control-sm" id="custo-{{ tipo }}" name="custo_{{ tipo }}" inputmode="decimal" value="{{ em_reais(d.custos.hora_parado_centavos.get(tipo, 0)) }}" aria-describedby="custo-ajuda"></div>
+      {% endfor %}
+    </div>
+    <div class="form-text" id="custo-ajuda">Valores de R$ 0 a R$ 100.000 por hora, no formato 30,00.</div>
+    <div class="row g-2 mt-2">
+      <div class="col-6 col-md-4"><label class="form-label small" for="troca-min">Sugerir troca a partir de (chamados)</label><input class="form-control form-control-sm" type="number" min="1" max="100" id="troca-min" name="troca_min_chamados" value="{{ d.custos.troca_min_chamados }}" required></div>
+      <div class="col-6 col-md-4"><label class="form-label small" for="troca-pct">ou custo parado de (% do valor de compra)</label><input class="form-control form-control-sm" type="number" min="1" max="1000" id="troca-pct" name="troca_pct_custo" value="{{ d.custos.troca_pct_custo }}" required></div>
+    </div>
+    <div class="form-text">Sugere troca quando o equipamento tem esse número de chamados no período <b>e</b> está fora da garantia ou da vida útil, ou quando o custo parado chega a essa porcentagem do valor de compra.</div>
+    <button class="btn btn-sm btn-primary mt-2">Salvar custos</button>
+  </form>
+</div></section>
+</div>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Importar equipamentos{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('ti.equipamentos') }}"><i class="bi bi-arrow-left"></i> Equipamentos</a>
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Importar equipamentos de uma planilha</h1>
+    <p class="text-body-secondary mb-0">Para a etiquetagem inicial: monte a lista no Excel, salve como CSV e confira antes de gravar.</p>
+  </div>
+</div>
+
+{% if not previa %}
+<div class="grade-ficha">
+  <form method="post" enctype="multipart/form-data" class="card shadow-sm">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="etapa" value="previa">
+    <div class="card-body">
+      <ol class="passos-importar">
+        <li><a href="{{ url_for('ti.equipamentos_modelo') }}"><i class="bi bi-download"></i> Baixe o modelo</a> e abra no Excel.</li>
+        <li>Uma linha por equipamento. <b>tipo</b>, <b>nome</b> e <b>setor</b> são obrigatórios.</li>
+        <li>No Excel: <i>Arquivo › Salvar como › CSV (separado por ponto e vírgula)</i>.</li>
+        <li>Envie aqui. Nada é gravado antes de você conferir.</li>
+      </ol>
+      <label class="form-label fw-semibold" for="arquivo">Arquivo CSV</label>
+      <input class="form-control" type="file" id="arquivo" name="arquivo" accept=".csv,text/csv" required>
+    </div>
+    <div class="card-footer bg-body d-flex justify-content-end">
+      <button class="btn btn-primary" type="submit"><i class="bi bi-eye"></i> Conferir antes de importar</button>
+    </div>
+  </form>
+  <section class="card shadow-sm">
+    <div class="card-body small">
+      <h2 class="h6 fw-bold">Colunas aceitas</h2>
+      <p class="mb-2"><code>codigo; tipo; nome; modelo; serie; ip; setor; local; responsavel; garantia; suprimento; observacao</code></p>
+      <ul class="mb-0 ps-3">
+        <li><b>codigo</b> vazio gera o próximo (TI-0001, TI-0002…). Se o código já existir, os campos <b>preenchidos</b> na planilha atualizam o cadastro; coluna ausente ou célula vazia não apaga nada.</li>
+        <li><b>tipo</b>: {{ TIPOS.values()|map(attribute='rotulo')|join(', ') }}.</li>
+        <li><b>garantia</b>: dd/mm/aaaa.</li>
+        <li>Separador <code>;</code> ou <code>,</code>, acentos do Excel funcionam.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+{% else %}
+<div class="kpis">
+  <div class="kpi kpi-ok"><span class="kpi-rot"><i class="bi bi-plus-circle"></i>Novos</span><b class="kpi-num">{{ n_novos }}</b></div>
+  <div class="kpi"><span class="kpi-rot"><i class="bi bi-arrow-repeat"></i>Atualizados</span><b class="kpi-num">{{ n_atualiza }}</b><span class="kpi-sub">código já existia</span></div>
+  <div class="kpi {{ 'kpi-alerta' if n_erros }}"><span class="kpi-rot"><i class="bi bi-exclamation-triangle"></i>Com erro</span><b class="kpi-num">{{ n_erros }}</b><span class="kpi-sub">{{ 'serão ignorados' if n_erros else 'nenhum' }}</span></div>
+</div>
+{% if aviso %}<div class="alert alert-warning">{{ aviso }}</div>{% endif %}
+<form method="post" class="card shadow-sm">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="etapa" value="confirmar">
+  <textarea name="conteudo" hidden>{{ conteudo }}</textarea>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 tabela-previa">
+      <thead class="cab-tabela"><tr><th>Linha</th><th>Resultado</th><th>Código</th><th>Tipo</th><th>Nome</th><th>Setor · local</th><th>Modelo</th><th>Garantia</th></tr></thead>
+      <tbody>
+      {% for p in previa %}
+      <tr class="{{ 'table-danger' if p.acao == 'erro' }}">
+        <td class="text-body-secondary">{{ p.linha }}</td>
+        <td>{% if p.acao == 'erro' %}<span class="selo st-erro">erro</span><div class="small text-danger-emphasis">{{ p.erros|join(' ') }}</div>{% elif p.acao == 'atualiza' %}<span class="selo st-andamento">atualiza</span>{% else %}<span class="selo st-concluido">novo</span>{% endif %}</td>
+        <td class="font-monospace text-nowrap">{{ p.codigo or '—' }}{% if p.auto %} <span class="small text-body-secondary font-sans">(automático)</span>{% endif %}</td>
+        <td>{{ tipo_info(p.dados.tipo).rotulo if p.dados.tipo else '—' }}</td>
+        <td>{{ p.dados.nome or '—' }}</td>
+        <td>{{ [p.dados.setor, p.dados.local]|select|join(' · ') or '—' }}</td>
+        <td>{{ p.dados.modelo or '—' }}</td>
+        <td>{{ p.dados.garantia|dia or '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer bg-body d-flex flex-wrap gap-2 justify-content-end align-items-center">
+    {% if n_erros %}<span class="small text-body-secondary me-auto">Corrija no Excel e envie de novo, ou importe só as linhas sem erro.</span>{% endif %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('ti.equipamentos_importar') }}">Enviar outro arquivo</a>
+    <button class="btn btn-primary" type="submit" {{ 'disabled' if not (n_novos + n_atualiza) }}><i class="bi bi-check2"></i> Importar {{ n_novos + n_atualiza }} equipamento(s)</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

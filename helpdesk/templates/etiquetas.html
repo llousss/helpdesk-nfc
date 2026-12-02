@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-br" data-tema-fixo data-bs-theme="light">
+<head>
+{% include '_head.html' %}
+<title>Etiquetas para imprimir · HelpDesk TI</title>
+</head>
+{% from '_macros.html' import etiqueta with context %}
+<body class="pg-etiquetas">
+<div class="etq-barra nao-imprimir">
+  <div>
+    <h1 class="h4 mb-1">Etiquetas para imprimir</h1>
+    <p class="text-body-secondary mb-1">{{ equipamentos|length }} {{ 'etiqueta' if equipamentos|length == 1 else 'etiquetas' }}{% if todos %} (todos os equipamentos ativos){% endif %} · folha A4 ·
+      {{ 'pequena, 3 por linha' if tamanho == 'p' else 'grande, 2 por linha' }}.
+      Recorte na linha pontilhada e cole perto do painel; em gabinete ou monitor de metal, use a moldura plástica ou tag anti-metal.</p>
+    <p class="small text-body-secondary mb-0">Os QR apontam para <code>{{ URL_ETIQUETAS }}/e/…</code>. Ao gravar a tag NFC, use exatamente o mesmo link.
+      Na janela de impressão: <b>escala 100%</b> (não "ajustar à página") e margens <b>padrão</b>.</p>
+  </div>
+  <div class="etq-barra-acoes">
+    <a class="btn btn-outline-secondary" href="{{ url_for('ti.cartaz') }}"><i class="bi bi-file-earmark-richtext"></i> Cartaz para os setores</a>
+    <form method="post" action="{{ url_for('ti.etiquetas') }}" class="d-inline">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% for c in codigos if not todos %}<input type="hidden" name="c" value="{{ c }}">{% endfor %}
+      <input type="hidden" name="tamanho" value="{{ 'g' if tamanho == 'p' else 'p' }}">
+      <button class="btn btn-outline-secondary" type="submit"><i class="bi bi-aspect-ratio"></i> Trocar para {{ 'grande' if tamanho == 'p' else 'pequena' }}</button>
+    </form>
+    <button class="btn btn-primary" type="button" data-imprimir {{ 'disabled' if not equipamentos }}><i class="bi bi-printer"></i> Imprimir</button>
+  </div>
+</div>
+{% if equipamentos %}
+<div class="folha folha-{{ tamanho }}">
+  {% for e in equipamentos %}
+  <div class="etq-impressa">
+    {{ etiqueta(e) }}
+    <div class="etq-rodape">{{ e.nome }}{% if e.setor %} · {{ e.setor }}{% endif %}</div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="text-center py-5 text-body-secondary nao-imprimir">Nenhum equipamento para imprimir. <a href="{{ url_for('ti.equipamentos') }}">Voltar</a></div>
+{% endif %}
+<script src="{{ url_for('static', filename='helpdesk.js') }}"></script>
+</body>
+</html>

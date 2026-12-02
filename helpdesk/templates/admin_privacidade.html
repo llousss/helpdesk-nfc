@@ -1,0 +1,54 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Privacidade{% endblock %}
+{% block conteudo %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Privacidade (LGPD)</h1>
+    <p class="text-body-secondary small mb-0">Quanto tempo o HelpDesk guarda dados pessoais dos chamados e o atendimento a pedidos de quem abriu chamados. Tudo pede a confirmação de identidade e fica na auditoria.</p>
+  </div>
+  {% if reautenticado %}<span class="badge text-bg-success"><i class="bi bi-shield-check" aria-hidden="true"></i> Identidade confirmada</span>{% endif %}
+</div>
+
+<div class="config-grade">
+<section class="card shadow-sm" id="retencao"><div class="card-body">
+  <div class="d-flex align-items-center gap-2 mb-2"><h2 class="h6 fw-bold m-0"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Retenção automática</h2><a class="small text-decoration-none ms-auto" href="{{ url_for('admin.config_historico', secao='retencao') }}"><i class="bi bi-clock-history" aria-hidden="true"></i> Histórico</a></div>
+  <p class="small">Uma vez por dia, chamados <b>encerrados</b> (ou excluídos) há mais do que o prazo têm nome e e-mail de quem abriu, dos “+1” e das mensagens do colaborador trocados por “Anonimizado”. O chamado continua (números, SLA, histórico do equipamento). Descrição e conversa ficam como estão.</p>
+  <p class="small mb-2">Agora: <b>{{ 'anonimizar depois de %d meses'|format(meses) if meses else 'desligada' }}</b>{% if meses %} · {{ pendentes }} chamado(s) seriam anonimizados na próxima rodada{% endif %}.</p>
+  <form method="post" class="d-flex flex-wrap align-items-end gap-2">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="acao" value="retencao">
+    <div><label class="form-label small" for="meses">Meses (0 = desligado)</label><input class="form-control form-control-sm campo-data" type="number" id="meses" name="meses" min="0" max="{{ MAX_MESES }}" value="{{ meses }}" required></div>
+    <button class="btn btn-sm btn-primary">Salvar retenção</button>
+  </form>
+  <div class="form-text">Mínimo de 6 meses (reaberturas e relatórios). Sugestão: 24 meses.</div>
+</div></section>
+
+<section class="card shadow-sm" id="pessoa"><div class="card-body">
+  <h2 class="h6 fw-bold mb-2"><i class="bi bi-person-vcard" aria-hidden="true"></i> Pedido de uma pessoa</h2>
+  <p class="small">Use quando alguém pedir uma cópia dos próprios dados ou para ser esquecido. O motivo é obrigatório e vai para a auditoria.</p>
+  <form method="post" autocomplete="off" class="d-flex flex-column gap-2">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div><label class="form-label small" for="p-email">E-mail da pessoa</label><input class="form-control form-control-sm" type="email" id="p-email" name="email" required value="{{ resultado.email if resultado else '' }}"></div>
+    <div><label class="form-label small" for="p-motivo">Motivo</label><input class="form-control form-control-sm" id="p-motivo" name="motivo" maxlength="300" placeholder="Ex.: pedido da própria pessoa por e-mail em 10/11"></div>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-sm btn-outline-primary" name="acao" value="resumo" formnovalidate><i class="bi bi-search" aria-hidden="true"></i> Ver o que existe</button>
+      <button class="btn btn-sm btn-primary" name="acao" value="exportar"><i class="bi bi-download" aria-hidden="true"></i> Exportar (JSON)</button>
+    </div>
+  </form>
+  {% if resultado %}
+  <div class="alert alert-secondary small mt-3 mb-0" role="status">
+    <b>{{ resultado.email }}</b>: {{ resultado.chamados }} chamado(s), {{ resultado.mais_um }} “+1”, {{ resultado.mensagens }} mensagem(ns), {{ resultado.anexos }} anexo(s){{ ', conta no portal' if resultado.conta_portal else ', sem conta no portal' }}.
+  </div>
+  {% endif %}
+  <hr>
+  <h3 class="h6 fw-bold text-danger" id="anonimizar"><i class="bi bi-person-x" aria-hidden="true"></i> Anonimizar (esquecer a pessoa)</h3>
+  <p class="small">Troca nome e e-mail por “Anonimizado” em todos os chamados, “+1” e mensagens dela e apaga a conta do portal. <b>Não dá para desfazer.</b> A auditoria guarda o pedido, sem o e-mail.</p>
+  <form method="post" autocomplete="off" class="d-flex flex-column gap-2">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="acao" value="anonimizar">
+    <div><label class="form-label small" for="a-email">E-mail da pessoa</label><input class="form-control form-control-sm" type="email" id="a-email" name="email" required></div>
+    <div><label class="form-label small" for="a-motivo">Motivo</label><input class="form-control form-control-sm" id="a-motivo" name="motivo" maxlength="300" required></div>
+    <div><label class="form-label small" for="a-conf">Para confirmar, digite <b>{{ CONFIRMACAO }}</b></label><input class="form-control form-control-sm" id="a-conf" name="confirmacao" required></div>
+    <div><button class="btn btn-sm btn-danger">Anonimizar</button></div>
+  </form>
+</div></section>
+</div>
+{% endblock %}

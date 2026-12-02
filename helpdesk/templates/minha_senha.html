@@ -1,0 +1,107 @@
+{% extends 'base_ti.html' %}
+{% block titulo %}Minha conta{% endblock %}
+{% block conteudo %}
+<div class="cab">
+  <div>
+    <h1 class="h3 mb-1">Minha conta</h1>
+    <p class="text-body-secondary mb-0">{{ eu.nome }} · <span class="font-monospace">{{ eu.login }}</span> · {{ NOMES_PERFIL.get(eu.perfil, eu.perfil) }}{% if eu.email %} · {{ eu.email }}{% endif %}</p>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-lg-6">
+    <section class="card shadow-sm h-100" aria-labelledby="t-app">
+      <div class="card-body">
+        <h2 id="t-app" class="h5 d-flex align-items-center gap-2"><i class="bi bi-phone" aria-hidden="true"></i> App autenticador</h2>
+        {% if tem_app %}
+        <p class="mb-2"><span class="selo st-ok">ativo</span> desde {{ eu.totp_ativado_em|quando }}. O login pede o código de 6 dígitos do app.</p>
+        <p class="small mb-3 {{ 'text-danger fw-semibold' if codigos_restantes <= 2 else 'text-body-secondary' }}">
+          {{ codigos_restantes }} código(s) de recuperação sem uso.{% if codigos_restantes <= 2 %} Gere novos e guarde.{% endif %}
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-outline-primary btn-sm" href="{{ url_for('ti.app_autenticador', novo=1) }}"><i class="bi bi-phone-flip"></i> Trocar de celular</a>
+          <form method="post" action="{{ url_for('ti.codigos_novos') }}" data-confirmar="Gerar códigos novos? Os antigos deixam de valer.">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-secondary btn-sm"><i class="bi bi-key"></i> Gerar códigos de recuperação</button>
+          </form>
+          {% if not app_exigido %}
+          <form method="post" action="{{ url_for('ti.remover_app') }}" data-confirmar="Tirar o app autenticador? O login volta a pedir só a senha.">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle"></i> Remover</button>
+          </form>
+          {% endif %}
+        </div>
+        <p class="small text-body-secondary mt-2 mb-0">Essas ações pedem para confirmar sua senha e o código.</p>
+        {% else %}
+        <p class="mb-3">Ainda não ativado. Com o app (Google ou Microsoft Authenticator), quem descobrir sua senha não entra sem o seu celular.</p>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('ti.app_autenticador') }}"><i class="bi bi-shield-plus"></i> Ativar agora</a>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="col-12 col-lg-6">
+    <section class="card shadow-sm h-100" aria-labelledby="t-senha">
+      <form method="post" autocomplete="off" class="card-body">
+        <h2 id="t-senha" class="h5 d-flex align-items-center gap-2"><i class="bi bi-key" aria-hidden="true"></i> Trocar a senha</h2>
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="acao" value="senha">
+        <input type="text" name="username" value="{{ eu.login }}" autocomplete="username" hidden>
+        <div class="mb-2">
+          <label class="form-label fw-semibold" for="s-atual">Senha atual</label>
+          <input id="s-atual" class="form-control" type="password" name="atual" required autocomplete="current-password">
+        </div>
+        <div class="row g-2 mb-1">
+          <div class="col-12 col-sm-6">
+            <label class="form-label fw-semibold" for="s-nova">Nova senha</label>
+            <input id="s-nova" class="form-control" type="password" name="nova" required minlength="{{ senha_min }}" autocomplete="new-password" aria-describedby="s-dica">
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="form-label fw-semibold" for="s-nova2">Repita</label>
+            <input id="s-nova2" class="form-control" type="password" name="nova2" required minlength="{{ senha_min }}" autocomplete="new-password">
+          </div>
+        </div>
+        <div id="s-dica" class="form-text mb-3">Mínimo {{ senha_min }} caracteres. Uma frase de 3–4 palavras é fácil de lembrar. Os outros aparelhos em que você estiver logado saem.</div>
+        <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-check2"></i> Trocar senha</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="col-12">
+    <section class="card shadow-sm" aria-labelledby="t-sessoes">
+      <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <h2 id="t-sessoes" class="h5 mb-0 me-auto d-flex align-items-center gap-2"><i class="bi bi-laptop" aria-hidden="true"></i> Aparelhos logados</h2>
+          {% if sessoes|length > 1 %}
+          <form method="post" data-confirmar="Sair de todos os outros aparelhos?">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="acao" value="encerrar_outras">
+            <button class="btn btn-outline-danger btn-sm"><i class="bi bi-box-arrow-right"></i> Sair dos outros</button>
+          </form>
+          {% endif %}
+        </div>
+        <p class="small text-body-secondary">Não reconhece algum? Encerre e troque a senha.</p>
+        <ul class="list-unstyled mb-0 lista-sessoes">
+          {% for s in sessoes %}
+          <li class="d-flex align-items-center gap-3 py-2">
+            <i class="bi {{ 'bi-phone' if 'Android' in s.navegador or 'iPhone' in s.navegador else 'bi-pc-display' }} fs-4 text-body-secondary" aria-hidden="true"></i>
+            <div class="flex-grow-1">
+              <b>{{ s.navegador }}</b>{% if s.id == sessao_id %} <span class="selo st-neutro">este aparelho</span>{% endif %}
+              <div class="small text-body-secondary">IP {{ s.ip or '?' }} · entrou {{ s.criada_em|quando }} · último uso {{ s.ultimo_uso|quando }}</div>
+            </div>
+            {% if s.id != sessao_id %}
+            <form method="post">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input type="hidden" name="acao" value="encerrar">
+              <input type="hidden" name="sessao" value="{{ s.id }}">
+              <button class="btn btn-outline-danger btn-sm" aria-label="Encerrar {{ s.navegador }}"><i class="bi bi-x-lg"></i> Encerrar</button>
+            </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
