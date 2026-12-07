@@ -386,7 +386,8 @@ def test_abas_renderizam_vazias_e_com_dados(hd, adm):
             r = adm.cliente.get(url + args)
             assert r.status_code == 200, url + args
             _graficos_tem_tabela(r.get_data(as_text=True))
-    html = adm.cliente.get('/admin/relatorios/custo').get_data(as_text=True)
+    # Período fixo: o padrão (últimos 30 dias) depende do relógio e deixaria os chamados do cenário de fora.
+    html = adm.cliente.get('/admin/relatorios/custo?de=2026-11-01&ate=2026-11-11').get_data(as_text=True)
     assert 'fora da garantia desde 03/2025' in html and '/admin/configuracoes#custos' in html
     html = adm.cliente.get('/admin/relatorios/onde-doi').get_data(as_text=True)
     assert 'role="img"' in html and 'estimativa' in html
