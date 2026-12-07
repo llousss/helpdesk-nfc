@@ -1,5 +1,7 @@
 # HelpDesk com etiqueta NFC
 
+[![testes](https://github.com/llousss/helpdesk-nfc/actions/workflows/testes.yml/badge.svg)](https://github.com/llousss/helpdesk-nfc/actions/workflows/testes.yml)
+
 HelpDesk do TI em Flask + SQLite em que cada equipamento tem uma etiqueta NFC/QR e um agente Windows reporta a saúde da máquina.
 
 > Cópia anonimizada de um sistema em produção numa transportadora: nomes, dados e endereços foram trocados; a lógica
@@ -33,6 +35,19 @@ flowchart LR
 - Toda mensagem entre servidor e agente é assinada com Ed25519; cada comando vale 10 min e tem id de uso único.
 - Notificações passam por uma fila no SQLite (`helpdesk/servicos/central.py`) com deduplicação e agrupamento, e uma
   thread envia por SMTP, pelo gateway de WhatsApp ou só no log.
+
+## Telas
+
+Capturas do sistema rodando localmente com o banco gerado por `scripts/dados_ficticios.py` (pessoas, equipamentos e chamados fictícios), logado como técnico.
+
+![Página da etiqueta](docs/telas/etiqueta.png)
+*Página aberta pela etiqueta NFC/QR: o equipamento já vem identificado e o colaborador escolhe o problema.*
+
+![Fila do TI](docs/telas/fila.png)
+*Fila do TI com contadores de SLA, abas por situação e lista de chamados.*
+
+![Chamado](docs/telas/chamado.png)
+*Chamado com prazos de 1ª resposta e resolução, ações e a ficha do equipamento ao lado.*
 
 ## Decisões técnicas
 
